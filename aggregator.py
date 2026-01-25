@@ -207,9 +207,9 @@ class ResultAggregator:
                 availability.get('status', 'Unknown')
             )],
             ['⏱️ Response Time', 
-             f"{availability.get('response_time', 0):.3f}s" if availability.get('response_time') else 'N/A'],
+             f"{availability.get('response_time', 0):.3f}s" if availability.get('response_time') is not None else 'N/A'],
             ['⚡ Page Load', 
-             f"{performance.get('load_time', 0):.3f}s ({performance.get('rating', 'N/A')})"],
+             f"{performance.get('load_time') or 0:.3f}s ({performance.get('rating') or 'N/A'})"],
             ['🌐 Protocol', protocol.get('protocol', 'unknown').upper()],
             ['🔒 SSL/TLS', '✅ Enabled' if protocol.get('ssl_enabled') else '❌ Disabled'],
             ['📍 Primary IP', dns.get('ipv4', ['N/A'])[0] if dns.get('ipv4') else 'N/A'],
@@ -220,22 +220,22 @@ class ResultAggregator:
             ['🔧 Tech Stack', ', '.join(tech_stack.get('detected', ['Unknown']))[:50]],
             ['🔌 API Available', '✅ Yes' if api.get('has_api') else '❌ No'],
             ['🔐 Auth Providers', ', '.join(auth.get('providers', ['None']))[:50]],
-            ['🌐 CORS', f"{'✅' if cors.get('enabled') else '❌'} ({cors.get('security_level', 'N/A')})"],
-            ['📱 Mobile', f"{mobile.get('score', 0)}/100 ({mobile.get('responsive', 'Unknown')})"],
-            ['🔍 SEO Score', f"{seo.get('score', 0)}/100"],
-            ['🔒 Privacy Score', f"{privacy.get('score', 0)}/100"],
-            ['💳 Payment', ', '.join(payment.get('providers', ['None']))[:50]],
-            ['📺 Advertising', f"{'🔴 Yes' if advertising.get('has_ads') else '🟢 No'} ({advertising.get('ad_count', 0)} ads)"],
+            ['🌐 CORS', f"{'✅' if cors.get('enabled') else '❌'} ({cors.get('security_level') or 'N/A'})"],
+            ['📱 Mobile', f"{mobile.get('score') or 0}/100 ({mobile.get('responsive') or 'Unknown'})"],
+            ['🔍 SEO Score', f"{seo.get('score') or 0}/100"],
+            ['🔒 Privacy Score', f"{privacy.get('score') or 0}/100"],
+            ['💳 Payment', ', '.join(payment.get('providers') or ['None'])[:50]],
+            ['📺 Advertising', f"{'🔴 Yes' if advertising.get('has_ads') else '🟢 No'} ({advertising.get('ad_count') or 0} ads)"],
             ['🤖 Bot Protection', '✅ Active' if bot_protection.get('has_protection') else '❌ None'],
             ['🤖 MCP Support', '✅ Yes' if mcp.get('has_mcp') else '❌ No'],
             ['💰 Paywall', 
              f"{'🔴 Detected' if paywall.get('detected') else '🟢 None'} "
-             f"({paywall.get('confidence', 0):.0%} confidence)"],
+             f"({(paywall.get('confidence') or 0):.0%} confidence)"],
             ['🛡️ Security', config.SECURITY_STATUSES.get(
                 security.get('status', 'NO_INFO'),
                 security.get('status', 'Unknown')
             )],
-            ['📈 Security Score', f"{security.get('overall_score', 0)}/100"],
+            ['📈 Security Score', f"{security.get('overall_score') or 0}/100"],
         ]
         
         # Add HTTP status code if available
@@ -269,7 +269,7 @@ class ResultAggregator:
         report_sections.append(f"  Status: {availability.get('status')}")
         if availability.get('message'):
             report_sections.append(f"  Message: {availability.get('message')}")
-        if availability.get('response_time'):
+        if availability.get('response_time') is not None:
             report_sections.append(f"  Response Time: {availability.get('response_time'):.3f}s")
         
         # DNS
@@ -362,15 +362,15 @@ class ResultAggregator:
         # Performance
         performance = results.get('performance', {})
         report_sections.append("\n*⚡ Performance:*")
-        report_sections.append(f"  Load Time: {performance.get('load_time', 0):.3f}s")
-        report_sections.append(f"  TTFB: {performance.get('ttfb', 0):.3f}s")
-        report_sections.append(f"  Rating: {performance.get('rating', 'N/A')}")
-        report_sections.append(f"  Response Size: {performance.get('response_size', 0)} bytes")
+        report_sections.append(f"  Load Time: {performance.get('load_time') or 0:.3f}s")
+        report_sections.append(f"  TTFB: {performance.get('ttfb') or 0:.3f}s")
+        report_sections.append(f"  Rating: {performance.get('rating') or 'N/A'}")
+        report_sections.append(f"  Response Size: {performance.get('response_size') or 0} bytes")
         
         # SEO
         seo = results.get('seo', {})
         report_sections.append("\n*🔍 SEO Analysis:*")
-        report_sections.append(f"  Score: {seo.get('score', 0)}/100")
+        report_sections.append(f"  Score: {seo.get('score') or 0}/100")
         if seo.get('title'):
             report_sections.append(f"  Title: {seo.get('title')[:60]}")
         if seo.get('description'):
@@ -379,7 +379,7 @@ class ResultAggregator:
         report_sections.append(f"  Has Robots.txt: {'✅' if seo.get('has_robots') else '❌'}")
         if seo.get('headings'):
             h_count = seo['headings']
-            report_sections.append(f"  Headings: H1({h_count.get('h1', 0)}) H2({h_count.get('h2', 0)})")
+            report_sections.append(f"  Headings: H1({h_count.get('h1') or 0}) H2({h_count.get('h2') or 0})")
         
         # Tech Stack
         tech_stack = results.get('tech_stack', {})
@@ -399,11 +399,11 @@ class ResultAggregator:
         # Privacy
         privacy = results.get('privacy', {})
         report_sections.append("\n*🔒 Privacy:*")
-        report_sections.append(f"  Score: {privacy.get('score', 0)}/100")
+        report_sections.append(f"  Score: {privacy.get('score') or 0}/100")
         report_sections.append(f"  Privacy Policy: {'✅' if privacy.get('has_privacy_policy') else '❌'}")
         report_sections.append(f"  Cookie Consent: {'✅' if privacy.get('has_cookie_consent') else '❌'}")
         report_sections.append(f"  GDPR Compliant: {'✅' if privacy.get('gdpr_compliant') else '❌'}")
-        report_sections.append(f"  Tracking Scripts: {privacy.get('tracking_count', 0)}")
+        report_sections.append(f"  Tracking Scripts: {privacy.get('tracking_count') or 0}")
         
         # Auth
         auth = results.get('auth', {})
@@ -438,8 +438,8 @@ class ResultAggregator:
         # Mobile
         mobile = results.get('mobile', {})
         report_sections.append("\n*📱 Mobile Optimization:*")
-        report_sections.append(f"  Score: {mobile.get('score', 0)}/100")
-        report_sections.append(f"  Responsive: {mobile.get('responsive', 'Unknown')}")
+        report_sections.append(f"  Score: {mobile.get('score') or 0}/100")
+        report_sections.append(f"  Responsive: {mobile.get('responsive') or 'Unknown'}")
         report_sections.append(f"  Has Viewport: {'✅' if mobile.get('has_viewport') else '❌'}")
         report_sections.append(f"  AMP Support: {'✅' if mobile.get('has_amp') else '❌'}")
         

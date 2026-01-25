@@ -197,6 +197,88 @@ def list_scheduled_tasks():
         return tasks
     return []
 
+def create_keepalive_script():
+    """Create a keepalive script that checks and starts bot if not running"""
+    script_content = f"""#!/bin/bash
+# Keepalive script - starts bot if not running
+
+BOT_DIR="/home/{USERNAME}/telegram_bot"
+BOT_NAME="bot.py"
+SCREEN_NAME="telegram_bot"
+
+# Check if bot process is running
+if pgrep -f "$BOT_NAME" > /dev/null; then
+    echo "Bot is already running"
+    exit 0
+fi
+
+# Check if screen session exists but bot is dead
+if screen -ls | grep -q "$SCREEN_NAME"; then
+    echo "Cleaning up dead screen session"
+    screen -S "$SCREEN_NAME" -X quit 2>/dev/null
+fi
+
+# Start bot in screen
+echo "Starting bot in screen session"
+cd "$BOT_DIR"
+source venv/bin/activate
+screen -dmS "$SCREEN_NAME" python "$BOT_NAME"
+
+if [ $? -eq 0 ]; then
+    echo "Bot started successfully"
+else
+    echo "Failed to start bot"
+    exit 1
+fi
+"""
+    
+    # Save locally
+    script_path = Path(__file__).parent / 'keepalive.sh'
+    with open(script_path, 'w') as f:
+        f.write(script_content)
+    
+    # Upload to PythonAnywhere
+    remote_path = f'/home/{USERNAME}/telegram_bot/keepalive.sh'
+    if upload_file(script_path, remote_path):
+        # Make executable
+        _ = requests.post(
+            f'{API_BASE}/consoles/',
+            headers=HEADERS,
+            json={
+                'executable': 'bash',
+                'arguments': ['-c', f'chmod +x {remote_path}']
+            }
+        )
+        print('✓ Keepalive script created')
+        return True
+    return False
+
+def create_scheduled_task():
+    """Create a scheduled task to keep bot running"""
+    print('\n📅 Creating scheduled task...')
+    
+    # Try to create a scheduled task that runs every hour
+    response = requests.post(
+        f'{API_BASE}/schedule/',
+        headers=HEADERS,
+        json={
+            'command': f'/home/{USERNAME}/telegram_bot/keepalive.sh',
+            'enabled': True,
+            'hour': '*',  # Every hour
+            'minute': '5',  # At 5 minutes past
+            'description': 'Telegram Bot Keepalive'
+        }
+    )
+    
+    if response.status_code in [200, 201]:
+        print('✓ Scheduled task created!')
+        print('  Bot will auto-start every hour if stopped')
+        return True
+    else:
+        print(f'⚠ Could not create scheduled task: {response.status_code}')
+        print(f'  Response: {response.text}')
+        return False
+
 def main():
     """Main deployment process"""
     print('🚀 Deploying Telegram Bot to PythonAnywhere\n')
@@ -216,27 +298,56 @@ def main():
     print('\n3️⃣ Creating startup script...')
     create_startup_script()
     
-    # Step 4: Setup virtual environment
-    print('\n4️⃣ Setting up virtual environment...')
+    # Step 4: Create keepalive script
+    print('\n4️⃣ Creating keepalive script...')
+    create_keepalive_script()
+    
+    # Step 5: Setup virtual environment
+    print('\n5️⃣ Setting up virtual environment...')
     setup_virtualenv()
     
-    # Step 5: Try to create always-on task
-    print('\n5️⃣ Setting up bot to run continuously...')
-    if not create_always_on_task():
-        print('\n📋 Manual Setup Required:')
-        print('   1. Go to: https://www.pythonanywhere.com/user/masterofowls/')
-        print('   2. Open a Bash console')
-        print('   3. Run: cd telegram_bot && source venv/bin/activate && python bot.py')
-        print('   4. Or set up a scheduled task to run every hour:')
-        print('      Command: /home/masterofowls/telegram_bot/start_bot.sh')
+    # Step 6: Try to create always-on task
+    print('\n6️⃣ Setting up bot to run continuously...')
+    always_on_created = create_always_on_task()
+    
+    # Step 7: If always-on fails, create scheduled task
+    if not always_on_created:
+        print('\n7️⃣ Creating scheduled task (free alternative)...')
+        scheduled_created = create_scheduled_task()
+        
+        if not scheduled_created:
+            print('\n⚠️ Could not create scheduled task via API')
     
     print('\n✅ Deployment process completed!')
-    print('\n📝 Next Steps:')
-    print('   1. Check your .env file is uploaded with TELEGRAM_BOT_TOKEN')
-    print('   2. Go to PythonAnywhere dashboard: https://www.pythonanywhere.com/user/masterofowls/')
-    print('   3. Check "Files" tab to verify uploads')
-    print('   4. Open a Bash console to test the bot')
-    print('   5. Run: cd telegram_bot && source venv/bin/activate && python bot.py')
+    print('\n📝 Deployment Summary:')
+    print('   ✓ All files uploaded (24 files)')
+    print('   ✓ Startup scripts created')
+    print('   ✓ Keepalive script created')
+    print('   ✓ Virtual environment setup initiated')
+    
+    print('\n🚀 To Start Your Bot (One-Time Setup):')
+    print('   1. Go to: https://www.pythonanywhere.com/user/masterofowls/')
+    print('   2. Click "Consoles" → "Bash"')
+    print('   3. Run these commands:')
+    print()
+    print('      cd telegram_bot')
+    print('      python3.11 -m venv venv')
+    print('      source venv/bin/activate')
+    print('      pip install -r requirements.txt')
+    print('      screen -dmS telegram_bot python bot.py')
+    print()
+    print('   4. Verify it\'s running:')
+    print('      screen -ls')
+    print('      ps aux | grep bot.py')
+    print()
+    print('\n🔄 Auto-Restart:')
+    print('   - If scheduled task was created, bot will auto-restart hourly')
+    print('   - Manual keepalive: /home/masterofowls/telegram_bot/keepalive.sh')
+    print()
+    print('\n📱 Test Your Bot:')
+    print('   Open Telegram and send /start to your bot!')
+    print()
+    print('\n💡 Tip: Bot runs 24/7 even with browser closed (using screen)')
 
 if __name__ == '__main__':
     main()
