@@ -138,8 +138,10 @@ class TechStackChecker:
         
         result = {
             'technologies': [],
+            'detected': [],  # For backwards compatibility with aggregator
             'cms': None,
             'framework': None,
+            'frameworks': [],  # For backwards compatibility with aggregator
             'server': None,
             'analytics': [],
             'details': [],
@@ -219,6 +221,9 @@ class TechStackChecker:
                 result['technologies'].extend(detected)
                 result['technologies'] = list(set(result['technologies']))  # Remove duplicates
                 
+                # Copy to 'detected' for backwards compatibility
+                result['detected'] = result['technologies'].copy()
+                
                 # Categorize
                 cms_list = ['WordPress', 'Drupal', 'Joomla', 'Magento', 'Shopify', 'Wix', 'Squarespace', 'Webflow', 'Ghost']
                 framework_list = ['React', 'Vue.js', 'Angular', 'Next.js', 'Nuxt.js', 'Gatsby', 'Svelte', 'Ember.js', 'Solid.js']
@@ -227,8 +232,10 @@ class TechStackChecker:
                 for tech in result['technologies']:
                     if tech in cms_list and not result['cms']:
                         result['cms'] = tech
-                    if tech in framework_list and not result['framework']:
-                        result['framework'] = tech
+                    if tech in framework_list:
+                        if not result['framework']:
+                            result['framework'] = tech
+                        result['frameworks'].append(tech)  # Add to list for aggregator
                     if tech in analytics_list:
                         result['analytics'].append(tech)
                 

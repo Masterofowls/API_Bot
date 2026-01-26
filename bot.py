@@ -318,24 +318,22 @@ class APIBot:
             f"Send me any URL to start comprehensive scanning!"
         )
         
-        # Add WebApp button
-        from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-        
-        keyboard = [
-            [InlineKeyboardButton(
-                "🌐 Open Web Scanner",
-                web_app=WebAppInfo(url="https://your-domain.com/webapp/index.html")
-            )],
-            [InlineKeyboardButton("📖 Help", callback_data="show_help")],
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
+        # WebApp button - Uncomment and update URL after deploying webapp/index.html
+        # from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+        # 
+        # Deploy webapp/index.html to GitHub Pages, Netlify, or Vercel first, then:
+        # keyboard = [
+        #     [InlineKeyboardButton(
+        #         "🌐 Open Web Scanner",
+        #         web_app=WebAppInfo(url="https://YOUR-USERNAME.github.io/bot-webapp/index.html")
+        #     )],
+        #     [InlineKeyboardButton("📖 Help", callback_data="show_help")],
+        # ]
+        # reply_markup = InlineKeyboardMarkup(keyboard)
         
         await update.message.reply_text(
             welcome_message,
-            parse_mode=ParseMode.MARKDOWN,
-            reply_markup=reply_markup
-        )
-            reply_markup=self._get_main_menu_keyboard()
+            parse_mode=ParseMode.MARKDOWN
         )
     
     async def help_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):

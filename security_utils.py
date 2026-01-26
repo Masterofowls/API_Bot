@@ -21,8 +21,14 @@ class InputValidator:
         r'data:text/html',
     ]
     
-    # Valid URL schemes
-    VALID_SCHEMES = ['http', 'https']
+    # Valid URL schemes (expanded for multiple protocols)
+    VALID_SCHEMES = [
+        'http', 'https',      # Web
+        'ftp', 'ftps',        # File transfer
+        'ws', 'wss',          # WebSocket
+        'rtsp', 'rtmp',       # Streaming
+        'ssh', 'sftp',        # Secure protocols
+    ]
     
     # Maximum URL length
     MAX_URL_LENGTH = 2048
@@ -52,7 +58,14 @@ class InputValidator:
                 return False, "Invalid URL format (security check failed)"
         
         # Add scheme if missing
-        if not url.startswith(('http://', 'https://')):
+        supported_protocols = (
+            'http://', 'https://',
+            'ftp://', 'ftps://',
+            'ws://', 'wss://',
+            'rtsp://', 'rtmp://',
+            'ssh://', 'sftp://',
+        )
+        if not any(url.startswith(proto) for proto in supported_protocols):
             url = 'https://' + url
         
         # Parse URL
@@ -84,8 +97,17 @@ class InputValidator:
         # Strip whitespace
         url = url.strip()
         
+        # Supported protocols
+        supported_protocols = (
+            'http://', 'https://',
+            'ftp://', 'ftps://',
+            'ws://', 'wss://',
+            'rtsp://', 'rtmp://',
+            'ssh://', 'sftp://',
+        )
+        
         # Add scheme if missing
-        if not url.startswith(('http://', 'https://')):
+        if not any(url.startswith(proto) for proto in supported_protocols):
             url = 'https://' + url
         
         # Parse and reconstruct to normalize

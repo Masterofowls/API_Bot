@@ -34,17 +34,44 @@ class ProtocolChecker:
         """
         logger.info(f"Checking protocols for: {url}")
         
+        # Supported protocols
+        protocols = (
+            'http://', 'https://',   # Web
+            'ftp://', 'ftps://',     # File transfer
+            'ws://', 'wss://',       # WebSocket
+            'rtsp://', 'rtmp://',    # Streaming
+            'ssh://', 'sftp://',     # Secure protocols
+        )
+        
         # Ensure URL has scheme
-        if not url.startswith(('http://', 'https://', 'ftp://', 'ws://', 'wss://')):
+        if not any(url.startswith(proto) for proto in protocols):
             url = 'https://' + url
         
         parsed = urlparse(url)
         hostname = parsed.netloc or parsed.path.split('/')[0]
-        port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+        
+        # Determine default port based on protocol
+        default_ports = {
+            'http': 80,
+            'https': 443,
+            'ftp': 21,
+            'ftps': 990,
+            'ws': 80,
+            'wss': 443,
+            'rtsp': 554,
+            'rtmp': 1935,
+            'ssh': 22,
+            'sftp': 22,
+        }
+        port = parsed.port or default_ports.get(parsed.scheme, 80)
+        
+        # Protocols that use SSL/TLS
+        secure_protocols = ['https', 'wss', 'ftps', 'ssh', 'sftp']
         
         result = {
             'protocol': parsed.scheme,
-            'ssl_enabled': parsed.scheme in ['https', 'wss'],
+            'protocol_type': self._classify_protocol(parsed.scheme),
+            'ssl_enabled': parsed.scheme in secure_protocols,
             'ssl_version': None,
             'certificate': {},
             'http_version': None,
@@ -52,7 +79,9 @@ class ProtocolChecker:
             'supports_http2': False,
             'supports_http3': False,
             'cipher_suite': None,
-            'status': 'OK'
+            'status': 'OK',
+            'port': port,
+            'hostname': hostname
         }
         
         # Check SSL/TLS if HTTPS
@@ -138,6 +167,22 @@ class ProtocolChecker:
             logger.error(f"Error checking SSL for {hostname}: {e}")
         
         return ssl_info
+    
+    def _classify_protocol(self, protocol: str) -> str:
+        """Classify protocol type"""
+        classifications = {
+            'http': 'Web (Insecure)',
+            'https': 'Web (Secure)',
+            'ftp': 'File Transfer (Insecure)',
+            'ftps': 'File Transfer (Secure)',
+            'ws': 'WebSocket (Insecure)',
+            'wss': 'WebSocket (Secure)',
+            'rtsp': 'Streaming (Real-Time)',
+            'rtmp': 'Streaming (Flash)',
+            'ssh': 'Secure Shell',
+            'sftp': 'Secure File Transfer',
+        }
+        return classifications.get(protocol.lower(), 'Unknown')
     
     async def check_security_headers(self, headers: Dict[str, str]) -> Dict[str, Any]:
         """Analyze security headers"""
