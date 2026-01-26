@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>API Bot Scanner</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+          Arial, sans-serif;
+        background: var(--tg-theme-bg-color, #ffffff);
+        color: var(--tg-theme-text-color, #000000);
+        padding: 20px;
+        max-width: 600px;
+        margin: 0 auto;
+      }
+
+      h1 {
+        font-size: 24px;
+        margin-bottom: 20px;
+        color: var(--tg-theme-text-color, #000000);
+      }
+
+      .scanner-form {
+        background: var(--tg-theme-secondary-bg-color, #f4f4f4);
+        padding: 20px;
+        border-radius: 12px;
+        margin-bottom: 20px;
+      }
+
+      label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 500;
+        color: var(--tg-theme-text-color, #000000);
+      }
+
+      input[type="text"] {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid var(--tg-theme-hint-color, #999999);
+        border-radius: 8px;
+        font-size: 16px;
+        background: var(--tg-theme-bg-color, #ffffff);
+        color: var(--tg-theme-text-color, #000000);
+        margin-bottom: 15px;
+      }
+
+      button {
+        width: 100%;
+        padding: 14px;
+        background: var(--tg-theme-button-color, #3390ec);
+        color: var(--tg-theme-button-text-color, #ffffff);
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.2s;
+      }
+
+      button:hover {
+        opacity: 0.9;
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .loading {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--tg-theme-hint-color, #999999);
+      }
+
+      .spinner {
+        border: 3px solid var(--tg-theme-hint-color, #f3f3f3);
+        border-top: 3px solid var(--tg-theme-button-color, #3390ec);
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 15px;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+
+      .results {
+        background: var(--tg-theme-secondary-bg-color, #f4f4f4);
+        padding: 20px;
+        border-radius: 12px;
+        margin-top: 20px;
+      }
+
+      .result-item {
+        background: var(--tg-theme-bg-color, #ffffff);
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 12px;
+      }
+
+      .result-label {
+        font-weight: 600;
+        color: var(--tg-theme-text-color, #000000);
+        margin-bottom: 5px;
+      }
+
+      .result-value {
+        color: var(--tg-theme-hint-color, #666666);
+        font-size: 14px;
+      }
+
+      .status-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-left: 8px;
+      }
+
+      .status-success {
+        background: #4caf50;
+        color: white;
+      }
+
+      .status-warning {
+        background: #ff9800;
+        color: white;
+      }
+
+      .status-error {
+        background: #f44336;
+        color: white;
+      }
+
+      .quick-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 20px;
+      }
+
+      .quick-action-btn {
+        padding: 12px;
+        background: var(--tg-theme-secondary-bg-color, #f4f4f4);
+        color: var(--tg-theme-text-color, #000000);
+        border: 1px solid var(--tg-theme-hint-color, #cccccc);
+        border-radius: 8px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 15px;
+      }
+
+      .stat-card {
+        background: var(--tg-theme-bg-color, #ffffff);
+        padding: 15px;
+        border-radius: 8px;
+        text-align: center;
+      }
+
+      .stat-number {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--tg-theme-button-color, #3390ec);
+      }
+
+      .stat-label {
+        font-size: 12px;
+        color: var(--tg-theme-hint-color, #666666);
+        margin-top: 5px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>🔍 Website Scanner</h1>
+
+    <div class="scanner-form">
+      <label for="urlInput">Enter URL to scan:</label>
+      <input
+        type="text"
+        id="urlInput"
+        placeholder="example.com or https://example.com"
+        value=""
+      />
+      <button id="scanBtn" onclick="startScan()">Scan Website</button>
+    </div>
+
+    <div class="quick-actions">
+      <button class="quick-action-btn" onclick="scanPopularSite('github.com')">
+        📦 GitHub
+      </button>
+      <button class="quick-action-btn" onclick="scanPopularSite('google.com')">
+        🔍 Google
+      </button>
+      <button class="quick-action-btn" onclick="scanPopularSite('amazon.com')">
+        🛒 Amazon
+      </button>
+      <button class="quick-action-btn" onclick="scanPopularSite('twitter.com')">
+        🐦 Twitter
+      </button>
+    </div>
+
+    <div id="loading" class="loading" style="display: none">
+      <div class="spinner"></div>
+      <p>Scanning website with 21 scanners...</p>
+    </div>
+
+    <div id="results" class="results" style="display: none">
+      <!-- Results will be inserted here -->
+    </div>
+
+    <script>
+      // Initialize Telegram Web App
+      let tg = window.Telegram.WebApp;
+      tg.expand();
+      tg.MainButton.setText("Close");
+      tg.MainButton.onClick(() => tg.close());
+
+      // Get user data from Telegram
+      const user = tg.initDataUnsafe?.user;
+      if (user) {
+        console.log("Telegram user:", user);
+      }
+
+      function scanPopularSite(url) {
+        document.getElementById("urlInput").value = url;
+        startScan();
+      }
+
+      async function startScan() {
+        const url = document.getElementById("urlInput").value.trim();
+
+        if (!url) {
+          tg.showAlert("Please enter a URL to scan");
+          return;
+        }
+
+        // Show loading
+        document.getElementById("loading").style.display = "block";
+        document.getElementById("results").style.display = "none";
+        document.getElementById("scanBtn").disabled = true;
+
+        try {
+          // Send scan request to bot via Telegram WebApp
+          // In production, this would call your backend API
+          tg.sendData(JSON.stringify({ action: "scan", url: url }));
+
+          // Simulate scan results (replace with actual API call)
+          setTimeout(() => {
+            displayResults({
+              url: url,
+              availability: { status: "AVAILABLE", response_time: 145 },
+              security: { https: true, ssl_valid: true },
+              performance: { load_time: 1.2 },
+              seo: { score: 85 },
+              tech_stack: {
+                cms: "WordPress",
+                framework: "React",
+                technologies: ["React", "WordPress", "Cloudflare"],
+              },
+            });
+          }, 2000);
+        } catch (error) {
+          tg.showAlert("Error scanning website: " + error.message);
+          document.getElementById("loading").style.display = "none";
+          document.getElementById("scanBtn").disabled = false;
+        }
+      }
+
+      function displayResults(data) {
+        document.getElementById("loading").style.display = "none";
+        document.getElementById("scanBtn").disabled = false;
+
+        const resultsDiv = document.getElementById("results");
+        resultsDiv.style.display = "block";
+
+        const statusBadge =
+          data.availability.status === "AVAILABLE"
+            ? '<span class="status-badge status-success">✓ Available</span>'
+            : '<span class="status-badge status-error">✗ Unavailable</span>';
+
+        resultsDiv.innerHTML = `
+                <h2 style="margin-bottom: 15px; font-size: 18px;">
+                    ${data.url}
+                    ${statusBadge}
+                </h2>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number">${data.availability.response_time}ms</div>
+                        <div class="stat-label">Response Time</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">${data.performance.load_time}s</div>
+                        <div class="stat-label">Load Time</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">${data.seo.score}</div>
+                        <div class="stat-label">SEO Score</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">${data.security.https ? "✓" : "✗"}</div>
+                        <div class="stat-label">HTTPS</div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 20px;">
+                    <div class="result-item">
+                        <div class="result-label">🔐 Security</div>
+                        <div class="result-value">
+                            HTTPS: ${data.security.https ? "Enabled" : "Disabled"}<br>
+                            SSL Certificate: ${data.security.ssl_valid ? "Valid" : "Invalid"}
+                        </div>
+                    </div>
+
+                    <div class="result-item">
+                        <div class="result-label">💻 Technology Stack</div>
+                        <div class="result-value">
+                            CMS: ${data.tech_stack.cms || "None"}<br>
+                            Framework: ${data.tech_stack.framework || "None"}<br>
+                            Technologies: ${data.tech_stack.technologies.join(", ")}
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="shareResults()" style="margin-top: 15px; background: var(--tg-theme-secondary-bg-color, #f4f4f4); color: var(--tg-theme-text-color, #000);">
+                    📤 Share Results
+                </button>
+            `;
+
+        tg.MainButton.show();
+      }
+
+      function shareResults() {
+        const url = document.getElementById("urlInput").value;
+        tg.switchInlineQuery(`Check out the scan results for ${url}`, [
+          "users",
+          "groups",
+        ]);
+      }
+
+      // Enable back button
+      tg.BackButton.show();
+      tg.BackButton.onClick(() => {
+        tg.close();
+      });
+    </script>
+  </body>
+</html>

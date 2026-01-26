@@ -87,7 +87,7 @@ class APIBot:
                 else:
                     uptime_str = f"{minutes}m"
                 
-                status_text = f"🟢 Active | Uptime: {uptime_str} | 19 Scanners Running"
+                status_text = f"🟢 Active | Uptime: {uptime_str} | 21 Scanners Running"
                 status_emoji = "🟢"
             else:
                 status_text = "🔴 Initializing..."
@@ -279,7 +279,7 @@ class APIBot:
                 uptime_parts.append(f"{minutes}m")
             uptime_str = " ".join(uptime_parts) if uptime_parts else "< 1m"
             
-            status_text = f"🟢 *Active* | Uptime: `{uptime_str}` | 👥 {total_users} Users | 19 Scanners"
+            status_text = f"🟢 *Active* | Uptime: `{uptime_str}` | 👥 {total_users} Users | 21 Scanners"
         else:
             status_text = f"🔴 *Initializing...* | 👥 {total_users} Users"
         
@@ -287,7 +287,7 @@ class APIBot:
         welcome_message = (
             f"🤖 *API Resource Availability Bot*\n\n"
             f"*Status:* {status_text}\n\n"
-            f"🔍 *19 Advanced Scanners - Comprehensive Website Analysis*\n\n"
+            f"🔍 *21 Advanced Scanners - Comprehensive Website Analysis*\n\n"
             f"*Core Scanners:*\n"
             f"• 🌐 Availability & Latency Detection\n"
             f"• 🔍 DNS & IP Information Lookup\n"
@@ -303,21 +303,38 @@ class APIBot:
             f"• 🍪 Privacy & Cookie Compliance\n"
             f"• 🌍 CORS Configuration\n"
             f"• 🔓 Insecure Content Detection\n\n"
-            f"*Technical Analysis:*\n"
-            f"• 🛠️ Tech Stack Detection (CMS, Frameworks)\n"
+            f"*Advanced Analysis:*\n"
+            f"• 🛠️ Tech Stack Detection (CMS, Frameworks, Hidden Tech)\n"
             f"• 💾 Database Detection\n"
             f"• 💳 Payment Provider Detection\n"
-            f"• 📡 CDN & External Resource Detection\n"
+            f"• 🔄 Redirect Chain Analysis\n"
+            f"• 🌍 Geolocation & Network Detection\n"
+            f"• 📡 CDN & Hosting Provider Detection\n"
             f"• 🤖 Robots.txt & Sitemap Checker\n"
             f"• 📜 Certificate & SSL Analysis\n\n"
             f"⚡ *Parallel Processing* - All scanners run simultaneously!\n"
-            f"📊 Get detailed reports in seconds!\n\n"
+            f"📊 Get detailed reports in seconds!\n"
+            f"🌐 *NEW:* WebApp interface available!\n\n"
             f"Send me any URL to start comprehensive scanning!"
         )
+        
+        # Add WebApp button
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+        
+        keyboard = [
+            [InlineKeyboardButton(
+                "🌐 Open Web Scanner",
+                web_app=WebAppInfo(url="https://your-domain.com/webapp/index.html")
+            )],
+            [InlineKeyboardButton("📖 Help", callback_data="show_help")],
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
         
         await update.message.reply_text(
             welcome_message,
             parse_mode=ParseMode.MARKDOWN,
+            reply_markup=reply_markup
+        )
             reply_markup=self._get_main_menu_keyboard()
         )
     
@@ -387,7 +404,7 @@ class APIBot:
                 f"📊 Total Scans: {total_scans}\n"
                 f"📚 Bookmarks: {bookmarks_count}\n\n"
                 f"*Scanner Modules:*\n"
-                f"✅ 19 scanners active\n"
+                f"✅ 21 scanners active\n"
                 f"⚡ Parallel execution enabled\n"
                 f"🔍 Comprehensive analysis"
             )
@@ -536,14 +553,32 @@ class APIBot:
         )
     
     async def handle_url(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Handle URL messages"""
+        """Handle URL messages with security validation"""
         user_id = update.effective_user.id
         url = update.message.text.strip()
         
-        # Validate URL
+        # SECURITY: Rate limiting check
+        from security_utils import check_rate_limit, validate_url as secure_validate_url, sanitize_url
+        
+        is_allowed, error_msg = check_rate_limit(user_id)
+        if not is_allowed:
+            await update.message.reply_text(f"⚠️ {error_msg}")
+            return
+        
+        # SECURITY: Validate URL with advanced checks
+        is_valid, error_msg = secure_validate_url(url)
+        if not is_valid:
+            await update.message.reply_text(f"❌ {error_msg}")
+            logger.warning(f"Invalid URL from user {user_id}: {url}")
+            return
+        
+        # Fallback to legacy validation
         if not is_valid_url(url):
             await update.message.reply_text(config.MESSAGES['invalid_url'])
             return
+        
+        # SECURITY: Sanitize URL
+        url = sanitize_url(url)
         
         # Normalize URL
         url = normalize_url(url)

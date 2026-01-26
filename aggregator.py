@@ -15,6 +15,7 @@ from scanners import (
     CORSChecker,
     DatabaseChecker,
     DNSChecker,
+    GeolocationChecker,
     HostingChecker,
     MCPChecker,
     MobileChecker,
@@ -23,6 +24,7 @@ from scanners import (
     PerformanceChecker,
     PrivacyChecker,
     ProtocolChecker,
+    RedirectChecker,
     SecurityChecker,
     SEOChecker,
     TechStackChecker,
@@ -52,6 +54,8 @@ class ResultAggregator:
         self.cors_checker = CORSChecker()
         self.mobile_checker = MobileChecker()
         self.payment_checker = PaymentChecker()
+        self.redirect_checker = RedirectChecker()
+        self.geolocation_checker = GeolocationChecker()
     
     async def scan_url(self, url: str) -> Dict[str, Any]:
         """
@@ -84,13 +88,15 @@ class ResultAggregator:
                 self.cors_checker.check(url),
                 self.mobile_checker.check(url),
                 self.payment_checker.check(url),
+                self.redirect_checker.check(url),
+                self.geolocation_checker.check(url),
                 return_exceptions=True
             )
             
             # Unpack results
             (availability, dns, protocol, paywall, security, hosting, api, 
              advertising, bot_protection, mcp, performance, seo, tech_stack, 
-             privacy, auth, database, cors, mobile, payment) = results
+             privacy, auth, database, cors, mobile, payment, redirect, geolocation) = results
             
             # Handle any exceptions
             for i, result in enumerate(results):
@@ -121,6 +127,8 @@ class ResultAggregator:
                 'cors': cors if not isinstance(cors, Exception) else {'enabled': False},
                 'mobile': mobile if not isinstance(mobile, Exception) else {'score': 0},
                 'payment': payment if not isinstance(payment, Exception) else {'providers': []},
+                'redirect': redirect if not isinstance(redirect, Exception) else {'has_redirects': False},
+                'geolocation': geolocation if not isinstance(geolocation, Exception) else {'ip_addresses': {}},
             }
             
             # Add summary
