@@ -155,26 +155,26 @@ https://stackoverflow.com
 
 Updated main menu with new options:
 
-| Button | Function |
-|--------|----------|
-| 📚 Bookmarks | View saved URLs |
-| 📊 Stats | Your statistics |
+| Button       | Function                     |
+| ------------ | ---------------------------- |
+| 📚 Bookmarks  | View saved URLs              |
+| 📊 Stats      | Your statistics              |
 | 📦 Batch Scan | **NEW** - Scan multiple URLs |
-| 🔬 Deep Scan | **NEW** - Deep crawl scan |
-| 📤 Export | **NEW** - Export results |
-| 🔴 Status | Bot status |
-| ❓ Help | Help & commands |
+| 🔬 Deep Scan  | **NEW** - Deep crawl scan    |
+| 📤 Export     | **NEW** - Export results     |
+| 🔴 Status     | Bot status                   |
+| ❓ Help       | Help & commands              |
 
 ---
 
 ## 🎯 New Commands
 
-| Command | Description |
-|---------|-------------|
-| `/batch` | Start batch scan mode |
-| `/deepscan` | Start deep scan mode |
-| `/export` | Export last scan results |
-| `/cancel` | Cancel current mode |
+| Command     | Description              |
+| ----------- | ------------------------ |
+| `/batch`    | Start batch scan mode    |
+| `/deepscan` | Start deep scan mode     |
+| `/export`   | Export last scan results |
+| `/cancel`   | Cancel current mode      |
 
 ---
 
