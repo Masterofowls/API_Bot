@@ -6,8 +6,8 @@ from pathlib import Path
 import requests
 
 # PythonAnywhere credentials
-USERNAME = 'masterofowls'
-TOKEN = 'c8a53fc2e8b78ca0c4b0dcdd237898c50a9433c9'
+USERNAME = 'maestroofowls'
+TOKEN = 'fb9de3d86bdf13d4aff4f839ddc662582c1fd88a'
 API_BASE = f'https://www.pythonanywhere.com/api/v0/user/{USERNAME}'
 
 HEADERS = {'Authorization': f'Token {TOKEN}'}
@@ -69,8 +69,11 @@ def upload_project():
         'database.py',
         'aggregator.py',
         'utils.py',
+        'security_utils.py',
+        'proxy_config.py',
         'requirements.txt',
-        '.env'
+        '.env',
+        'restart_bot.sh'
     ]
     
     dirs_to_create = [

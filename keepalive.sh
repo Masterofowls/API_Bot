@@ -1,7 +1,7 @@
 #!/bin/bash
 # Keepalive script - starts bot if not running
 
-BOT_DIR="/home/masterofowls/telegram_bot"
+BOT_DIR="/home/maestroofowls/telegram_bot"
 BOT_NAME="bot.py"
 SCREEN_NAME="telegram_bot"
 
