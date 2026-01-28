@@ -50,6 +50,7 @@ class APIBot:
         self.deep_scanner = DeepScanner(self.aggregator, max_depth=2, max_pages=10)
         self.scan_queue = ScanQueue(max_concurrent=2)
         self.visual = VisualEnhancer()
+        self.cancel_flags = {}  # Track cancel requests per user
         
         # Setup logging
         setup_logging(config.LOG_LEVEL, config.LOG_FILE)
@@ -728,6 +729,19 @@ class APIBot:
         try:
             from datetime import datetime
             
+            # Check for cancel before scanning
+            if self.cancel_flags.get(user_id):
+                animation_task.cancel()
+                try:
+                    await animation_task
+                except asyncio.CancelledError:
+                    pass
+                await status_message.edit_text(
+                    f"{self.visual.EMOJIS['cross']} Scan cancelled by user.",
+                    reply_markup=self._get_main_menu_keyboard()
+                )
+                return
+            
             # Perform scan
             results = await self.aggregator.scan_url(url)
             
@@ -777,13 +791,19 @@ class APIBot:
             # Delete status message
             await status_message.delete()
             
-            # Send results with action buttons
+            # Send results with action buttons AND persistent menu
             keyboard = self._get_result_keyboard_with_bookmark(url, bookmarks)
             
             await update.message.reply_text(
                 result_text,
                 parse_mode=None,  # Disable markdown to prevent parse errors
                 reply_markup=keyboard
+            )
+            
+            # Send persistent menu in separate message to keep it visible
+            await update.message.reply_text(
+                "Use buttons below for quick actions:",
+                reply_markup=self._get_main_menu_keyboard()
             )
             
         except Exception as e:
@@ -1236,12 +1256,21 @@ class APIBot:
         )
     
     async def cancel_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Cancel any active special mode"""
+        """Cancel any active operation or special mode"""
+        user_id = update.effective_user.id
+        
+        # Cancel modes
         context.user_data.pop('expecting_batch_urls', None)
         context.user_data.pop('expecting_deep_scan_url', None)
         
+        # Set cancel flag for active scans
+        self.cancel_flags[user_id] = True
+        
+        # Remove from active scans
+        self.active_scans.pop(user_id, None)
+        
         await update.message.reply_text(
-            f"{self.visual.EMOJIS['check']} Mode cancelled. Back to normal operation.",
+            f"{self.visual.EMOJIS['check']} Operation cancelled. Back to normal operation.",
             reply_markup=self._get_main_menu_keyboard()
         )
     
@@ -1268,20 +1297,32 @@ class APIBot:
             except Exception as e:
                 logger.debug(f"Progress update skipped: {e}")
         
-        # Scan batch
+        # Scan batch with cancel support
         start_time = time.time()
-        results = await self.batch_scanner.scan_batch(urls, progress_callback)
+        user_id = update.effective_user.id
+        cancel_check = lambda: self.cancel_flags.get(user_id, False)
+        results = await self.batch_scanner.scan_batch(urls, progress_callback, cancel_check)
         total_time = time.time() - start_time
+        
+        # Check if cancelled
+        if self.cancel_flags.get(user_id):
+            await progress_msg.edit_text(
+                f"{self.visual.EMOJIS['cross']} Batch scan cancelled by user.",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            self.cancel_flags.pop(user_id, None)
+            return
         
         # Format result
         result_message = self.visual.format_batch_result(results, total_time)
         
         await progress_msg.edit_text(
-            result_message
+            result_message,
+            reply_markup=self._get_main_menu_keyboard()
         )
         
         # Save results for export
-        update.effective_user['last_scan_result'] = {
+        context.user_data['last_scan_result'] = {
             'type': 'batch',
             'results': results,
             'total_time': total_time
@@ -1315,11 +1356,12 @@ class APIBot:
         result_message = self.visual.format_deep_scan_result(result)
         
         await progress_msg.edit_text(
-            result_message
+            result_message,
+            reply_markup=self._get_main_menu_keyboard()
         )
         
         # Save results for export
-        update.effective_user['last_scan_result'] = {
+        context.user_data['last_scan_result'] = {
             'type': 'deep_scan',
             'result': result
         }

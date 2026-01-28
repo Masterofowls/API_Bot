@@ -17,11 +17,12 @@ class BatchScanner:
         self.total = 0
         self.completed = 0
         
-    async def scan_batch(self, urls: List[str], progress_callback=None) -> List[Dict[str, Any]]:
+    async def scan_batch(self, urls: List[str], progress_callback=None, cancel_check=None) -> List[Dict[str, Any]]:
         """Scan multiple URLs with progress tracking"""
         self.total = len(urls)
         self.completed = 0
         self.results = []
+        self.cancel_check = cancel_check
         
         # Add URLs to queue
         for url in urls:
@@ -47,6 +48,11 @@ class BatchScanner:
         while True:
             try:
                 url = await self.queue.get()
+                
+                # Check for cancel
+                if self.cancel_check and self.cancel_check():
+                    self.queue.task_done()
+                    break
                 
                 logger.info(f"Worker {worker_id} scanning: {url}")
                 
@@ -120,20 +126,42 @@ class DeepScanner:
             # Extract links if not at max depth
             if depth < self.max_depth:
                 try:
-                    async with httpx.AsyncClient(timeout=10.0) as client:
+                    async with httpx.AsyncClient(
+                        timeout=10.0,
+                        follow_redirects=True,
+                        headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+                    ) as client:
                         response = await client.get(current_url)
                         
-                        if response.status_code == 200:
+                        if response.status_code == 200 and 'text/html' in response.headers.get('content-type', ''):
                             soup = BeautifulSoup(response.text, 'html.parser')
                             
+                            # Extract all links
+                            links_found = 0
                             for link in soup.find_all('a', href=True):
                                 href = link['href']
+                                
+                                # Skip non-http(s) links
+                                if href.startswith(('#', 'javascript:', 'mailto:', 'tel:')):
+                                    continue
+                                
+                                # Convert to absolute URL
                                 absolute_url = urljoin(current_url, href)
                                 parsed = urlparse(absolute_url)
                                 
-                                # Only crawl same domain
-                                if parsed.netloc == base_domain and absolute_url not in visited:
+                                # Only crawl same domain, http/https only
+                                if (parsed.scheme in ['http', 'https'] and 
+                                    parsed.netloc == base_domain and 
+                                    absolute_url not in visited and
+                                    absolute_url not in [u for u, d in to_visit]):
                                     to_visit.append((absolute_url, depth + 1))
+                                    links_found += 1
+                                    
+                                    # Stop if we have enough links queued
+                                    if len(to_visit) >= self.max_pages:
+                                        break
+                            
+                            logger.info(f"Found {links_found} links on {current_url} at depth {depth}")
                                     
                 except Exception as e:
                     logger.warning(f"Error extracting links from {current_url}: {e}")
