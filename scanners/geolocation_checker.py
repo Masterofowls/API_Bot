@@ -31,6 +31,11 @@ class GeolocationChecker:
             # Get ASN info
             asn_info = await self._get_asn_info(ip_info.get('ipv4', [None])[0])
             
+            # Safe access to geolocation data
+            hosting_country = 'Unknown'
+            if geolocations and len(geolocations) > 0:
+                hosting_country = geolocations[0].get('country', 'Unknown')
+            
             return {
                 'ip_addresses': ip_info,
                 'geolocation': geolocations,
@@ -38,7 +43,7 @@ class GeolocationChecker:
                 'hostname': hostname,
                 'reverse_dns': ip_info.get('reverse_dns'),
                 'network_type': self._detect_network_type(ip_info, asn_info),
-                'hosting_country': geolocations[0].get('country') if geolocations else 'Unknown',
+                'hosting_country': hosting_country,
                 'is_cdn': self._is_cdn(hostname, asn_info),
                 'is_cloud': self._is_cloud(asn_info)
             }

@@ -561,6 +561,11 @@ class APIBot:
         user_id = update.effective_user.id
         url = update.message.text.strip()
         
+        # Check if it's a keyboard button (fallback if handler didn't catch it)
+        if url in ['📚 Bookmarks', '📊 Stats', '⚙️ Settings', '🔴 Status', '❓ Help']:
+            await self.handle_keyboard_button(update, context)
+            return
+        
         # SECURITY: Rate limiting check
         from security_utils import check_rate_limit, validate_url as secure_validate_url, sanitize_url
         

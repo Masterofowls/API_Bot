@@ -106,7 +106,7 @@ class SecurityChecker:
                 await client.get(url, headers={'User-Agent': config.USER_AGENT})
                 return {'valid': True, 'reason': 'Certificate valid'}
                 
-        except httpx.SSLError as e:
+        except (httpx.ConnectError, httpx.TimeoutException) as e:
             return {'valid': False, 'reason': f'SSL Error: {str(e)}'}
         except Exception as e:
             return {'valid': False, 'reason': f'Error: {str(e)}'}
