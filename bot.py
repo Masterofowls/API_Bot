@@ -338,7 +338,8 @@ class APIBot:
         
         await update.message.reply_text(
             welcome_message,
-            parse_mode=ParseMode.MARKDOWN
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=self._get_main_menu_keyboard()
         )
     
     async def help_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -565,19 +566,28 @@ class APIBot:
         
         is_allowed, error_msg = check_rate_limit(user_id)
         if not is_allowed:
-            await update.message.reply_text(f"⚠️ {error_msg}")
+            await update.message.reply_text(
+                f"⚠️ {error_msg}",
+                reply_markup=self._get_main_menu_keyboard()
+            )
             return
         
         # SECURITY: Validate URL with advanced checks
         is_valid, error_msg = secure_validate_url(url)
         if not is_valid:
-            await update.message.reply_text(f"❌ {error_msg}")
+            await update.message.reply_text(
+                f"❌ {error_msg}",
+                reply_markup=self._get_main_menu_keyboard()
+            )
             logger.warning(f"Invalid URL from user {user_id}: {url}")
             return
         
         # Fallback to legacy validation
         if not is_valid_url(url):
-            await update.message.reply_text(config.MESSAGES['invalid_url'])
+            await update.message.reply_text(
+                config.MESSAGES['invalid_url'],
+                reply_markup=self._get_main_menu_keyboard()
+            )
             return
         
         # SECURITY: Sanitize URL
@@ -589,13 +599,17 @@ class APIBot:
         # Check if already scanning
         if user_id in self.active_scans:
             await update.message.reply_text(
-                "⏳ Please wait for the current scan to complete."
+                "⏳ Please wait for the current scan to complete.",
+                reply_markup=self._get_main_menu_keyboard()
             )
             return
         
         # Start scan
         self.active_scans[user_id] = True
-        status_message = await update.message.reply_text(config.MESSAGES['scanning'])
+        status_message = await update.message.reply_text(
+            config.MESSAGES['scanning'],
+            reply_markup=self._get_main_menu_keyboard()
+        )
         
         try:
             from datetime import datetime
