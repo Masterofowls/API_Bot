@@ -91,7 +91,7 @@ class DeepScanner:
         self.max_depth = max_depth
         self.max_pages = max_pages
         
-    async def deep_scan(self, url: str, progress_callback=None) -> Dict[str, Any]:
+    async def deep_scan(self, url: str, progress_callback=None, cancel_check=None) -> Dict[str, Any]:
         """Perform deep scan with link crawling"""
         from urllib.parse import urljoin, urlparse
         import httpx
@@ -108,6 +108,11 @@ class DeepScanner:
         base_domain = urlparse(url).netloc
         
         while to_visit and len(visited) < self.max_pages:
+            # Check for cancellation
+            if cancel_check and cancel_check():
+                logger.info("Deep scan cancelled by user")
+                break
+                
             current_url, depth = to_visit.pop(0)
             
             if current_url in visited or depth > self.max_depth:

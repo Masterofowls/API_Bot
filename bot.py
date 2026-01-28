@@ -670,7 +670,7 @@ class APIBot:
             context.user_data.pop('expecting_deep_scan_url', None)
             
             # Process deep scan
-            await self.process_deep_scan(update, text)
+            await self.process_deep_scan(update, text, context)
             return
         
         # Regular URL handling
@@ -1337,12 +1337,13 @@ class APIBot:
             'total_time': total_time
         }
     
-    async def process_deep_scan(self, update: Update, url: str):
+    async def process_deep_scan(self, update: Update, url: str, context: ContextTypes.DEFAULT_TYPE):
         """Process deep scan"""
         # Show initial message
         progress_msg = await update.message.reply_text(
             f"{self.visual.EMOJIS['loading'][0]} Starting Deep Scan\n\n"
-            f"Analyzing {url}..."
+            f"Analyzing {url}...\n\n"
+            f"💡 Use /cancel to stop"
         )
         
         # Progress callback
@@ -1353,13 +1354,27 @@ class APIBot:
                     f"{self.visual.EMOJIS['tools']} Deep Scanning\n\n"
                     f"{progress_bar}\n\n"
                     f"Pages scanned: {completed}/{total}\n"
-                    f"Current: {current_url[:50]}..."
+                    f"Current: {current_url[:50]}...\n\n"
+                    f"💡 Use /cancel to stop"
                 )
             except Exception as e:
                 logger.debug(f"Progress update skipped: {e}")
         
-        # Perform deep scan
-        result = await self.deep_scanner.deep_scan(url, progress_callback)
+        # Check cancel support
+        user_id = update.effective_user.id
+        cancel_check = lambda: self.cancel_flags.get(user_id, False)
+        
+        # Perform deep scan with cancel support
+        result = await self.deep_scanner.deep_scan(url, progress_callback, cancel_check)
+        
+        # Check if cancelled
+        if self.cancel_flags.get(user_id):
+            await progress_msg.edit_text(
+                f"{self.visual.EMOJIS['cross']} Deep scan cancelled by user.",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            self.cancel_flags.pop(user_id, None)
+            return
         
         # Format result
         result_message = self.visual.format_deep_scan_result(result)
