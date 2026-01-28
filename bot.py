@@ -147,13 +147,13 @@ class APIBot:
         self.is_running = True
         self.start_time = datetime.now()
         
+        # Start log server FIRST (Render needs open port immediately)
+        logger.info("Starting web log server...")
+        await start_log_server()
+        
         # Warm up for Render performance
         logger.info("Warming up services...")
         await warm_up()
-        
-        # Start log server
-        logger.info("Starting web log server on port 10000...")
-        asyncio.create_task(start_log_server())
         
         # Start cache cleanup task
         asyncio.create_task(self._periodic_cache_cleanup())

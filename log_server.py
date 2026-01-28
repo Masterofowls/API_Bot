@@ -6,13 +6,16 @@ from aiohttp import web
 import asyncio
 from pathlib import Path
 from datetime import datetime
+from loguru import logger
 import config
 
 class LogServer:
     """Web server to display bot logs"""
     
-    def __init__(self, port=10000):
-        self.port = port
+    def __init__(self, port=None):
+        # Render requires PORT environment variable
+        import os
+        self.port = int(os.getenv('PORT', port or 10000))
         self.app = web.Application()
         self.setup_routes()
         
@@ -302,8 +305,8 @@ class LogServer:
         await runner.setup()
         site = web.TCPSite(runner, '0.0.0.0', self.port)
         await site.start()
-        print(f'🌐 Log server running on http://0.0.0.0:{self.port}')
-        print(f'📊 View logs at: http://0.0.0.0:{self.port}/')
+        logger.info(f'🌐 Log server running on http://0.0.0.0:{self.port}')
+        logger.info(f'📊 View logs at: http://0.0.0.0:{self.port}/')
         return runner
 
 async def start_log_server():
