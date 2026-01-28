@@ -138,12 +138,21 @@ class APIBot:
     
     async def _periodic_status_update(self, bot):
         """Background task to update bot status every 5 minutes"""
+        import httpx
         try:
             while self.is_running:
                 await asyncio.sleep(300)  # Wait 5 minutes
                 if self.is_running:  # Check again after sleep
                     logger.info("Periodic status update triggered")
                     await self._update_bot_status(bot, force=False)
+                    
+                    # Keep-alive: ping own log server to prevent Render sleep
+                    try:
+                        async with httpx.AsyncClient(timeout=10) as client:
+                            await client.get("http://localhost:10000/")
+                            logger.info("✓ Keep-alive ping sent")
+                    except Exception as ping_error:
+                        logger.debug(f"Keep-alive ping failed (non-critical): {ping_error}")
         except asyncio.CancelledError:
             logger.info("Periodic status update task cancelled")
         except Exception as e:
