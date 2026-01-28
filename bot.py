@@ -145,6 +145,10 @@ class APIBot:
         self.is_running = True
         self.start_time = datetime.now()
         
+        # Start log server
+        logger.info("Starting web log server on port 10000...")
+        asyncio.create_task(start_log_server())
+        
         # Initialize bot-wide data if not exists
         if 'total_users' not in application.bot_data:
             application.bot_data['total_users'] = 0
@@ -1010,10 +1014,6 @@ class APIBot:
         
         # Start bot
         logger.info("Starting bot...")
-        
-        # Start log server in background
-        logger.info("Starting web log server on port 10000...")
-        asyncio.create_task(start_log_server())
         
         # Create event loop for Python 3.14+
         try:
