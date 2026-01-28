@@ -782,7 +782,7 @@ class APIBot:
             
             await update.message.reply_text(
                 result_text,
-                parse_mode=ParseMode.MARKDOWN,
+                parse_mode=None,  # Disable markdown to prevent parse errors
                 reply_markup=keyboard
             )
             
@@ -1251,9 +1251,8 @@ class APIBot:
         
         # Show initial message
         progress_msg = await update.message.reply_text(
-            f"{self.visual.EMOJIS['loading'][0]} **Starting Batch Scan**\n\n"
-            f"Processing {len(urls)} URLs...",
-            parse_mode=ParseMode.MARKDOWN
+            f"{self.visual.EMOJIS['loading'][0]} Starting Batch Scan\n\n"
+            f"Processing {len(urls)} URLs..."
         )
         
         # Progress callback
@@ -1261,11 +1260,10 @@ class APIBot:
             try:
                 progress_bar = self.visual.create_progress_bar(completed, total)
                 await progress_msg.edit_text(
-                    f"{self.visual.EMOJIS['scan']} **Batch Scanning**\n\n"
+                    f"{self.visual.EMOJIS['scan']} Batch Scanning\n\n"
                     f"{progress_bar}\n\n"
                     f"Completed: {completed}/{total}\n"
-                    f"Current: {url[:50]}...",
-                    parse_mode=ParseMode.MARKDOWN
+                    f"Current: {url[:50]}..."
                 )
             except Exception as e:
                 logger.debug(f"Progress update skipped: {e}")
@@ -1279,8 +1277,7 @@ class APIBot:
         result_message = self.visual.format_batch_result(results, total_time)
         
         await progress_msg.edit_text(
-            result_message,
-            parse_mode=ParseMode.MARKDOWN
+            result_message
         )
         
         # Save results for export
@@ -1294,9 +1291,8 @@ class APIBot:
         """Process deep scan"""
         # Show initial message
         progress_msg = await update.message.reply_text(
-            f"{self.visual.EMOJIS['loading'][0]} **Starting Deep Scan**\n\n"
-            f"Analyzing {url}...",
-            parse_mode=ParseMode.MARKDOWN
+            f"{self.visual.EMOJIS['loading'][0]} Starting Deep Scan\n\n"
+            f"Analyzing {url}..."
         )
         
         # Progress callback
@@ -1304,11 +1300,10 @@ class APIBot:
             try:
                 progress_bar = self.visual.create_progress_bar(completed, total)
                 await progress_msg.edit_text(
-                    f"{self.visual.EMOJIS['tools']} **Deep Scanning**\n\n"
+                    f"{self.visual.EMOJIS['tools']} Deep Scanning\n\n"
                     f"{progress_bar}\n\n"
                     f"Pages scanned: {completed}/{total}\n"
-                    f"Current: {current_url[:50]}...",
-                    parse_mode=ParseMode.MARKDOWN
+                    f"Current: {current_url[:50]}..."
                 )
             except Exception as e:
                 logger.debug(f"Progress update skipped: {e}")
@@ -1320,8 +1315,7 @@ class APIBot:
         result_message = self.visual.format_deep_scan_result(result)
         
         await progress_msg.edit_text(
-            result_message,
-            parse_mode=ParseMode.MARKDOWN
+            result_message
         )
         
         # Save results for export

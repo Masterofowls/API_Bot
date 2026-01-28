@@ -67,17 +67,17 @@ class VisualEnhancer:
     def format_header(text: str, emoji: str = '🔍') -> str:
         """Format header with emojis"""
         line = '━' * 30
-        return f"{line}\n{emoji} **{text}** {emoji}\n{line}"
+        return f"{line}\n{emoji} {text} {emoji}\n{line}"
     
     @staticmethod
     def format_section(title: str, emoji: str = '📊') -> str:
         """Format section title"""
-        return f"\n{emoji} **{title}**\n{'─' * 25}"
+        return f"\n{emoji} {title}\n{'─' * 25}"
     
     @staticmethod
     def format_item(key: str, value: str, emoji: str = '•') -> str:
         """Format key-value item"""
-        return f"{emoji} **{key}:** {value}"
+        return f"{emoji} {key}: {value}"
     
     @staticmethod
     def format_list(items: list, emoji: str = '▪️') -> str:
@@ -119,9 +119,9 @@ class VisualEnhancer:
         """Update message with progress"""
         try:
             progress_bar = VisualEnhancer.create_progress_bar(current, total)
-            text = f"🔄 **Processing...**\n\n{progress_bar}\n\n{current}/{total} {item_name}s completed"
+            text = f"🔄 Processing...\n\n{progress_bar}\n\n{current}/{total} {item_name}s completed"
             
-            await message.edit_text(text, parse_mode='Markdown')
+            await message.edit_text(text)
         except Exception as e:
             logger.error(f"Progress update error: {e}")
     
@@ -137,14 +137,13 @@ class VisualEnhancer:
             
             # URL
             if 'url' in result:
-                safe_url = VisualEnhancer.escape_markdown(result['url'])
-                lines.append(f"🔗 **URL:** {safe_url}")
+                lines.append(f"🔗 URL: {result['url']}")
                 lines.append("")
             
             # Status
             if 'status' in result:
                 status_emoji = '✅' if result['status'] == 'success' else '❌'
-                lines.append(f"{status_emoji} **Status:** {result['status']}")
+                lines.append(f"{status_emoji} Status: {result['status']}")
                 lines.append("")
             
             # Summary stats
@@ -160,7 +159,7 @@ class VisualEnhancer:
             # Scanner count
             if 'scanners' in result:
                 scanner_count = len(result['scanners'])
-                lines.append(f"🔍 **Scanners Used:** {scanner_count}")
+                lines.append(f"🔍 Scanners Used: {scanner_count}")
                 lines.append("")
             
             lines.append("━" * 30)
@@ -182,10 +181,10 @@ class VisualEnhancer:
             successful = sum(1 for r in results if r.get('status') == 'success')
             failed = len(results) - successful
             
-            lines.append(f"📊 **Total Scans:** {len(results)}")
-            lines.append(f"✅ **Successful:** {successful}")
-            lines.append(f"❌ **Failed:** {failed}")
-            lines.append(f"⏱️ **Time:** {total_time:.1f}s")
+            lines.append(f"📊 Total Scans: {len(results)}")
+            lines.append(f"✅ Successful: {successful}")
+            lines.append(f"❌ Failed: {failed}")
+            lines.append(f"⏱️ Time: {total_time:.1f}s")
             lines.append("")
             
             # List URLs
@@ -217,14 +216,13 @@ class VisualEnhancer:
             lines.append("")
             
             if 'base_url' in result:
-                safe_base_url = VisualEnhancer.escape_markdown(result['base_url'])
-                lines.append(f"🌐 **Base URL:** {safe_base_url}")
+                lines.append(f"🌐 Base URL: {result['base_url']}")
             
             if 'pages_scanned' in result:
-                lines.append(f"📄 **Pages Scanned:** {result['pages_scanned']}")
+                lines.append(f"📄 Pages Scanned: {result['pages_scanned']}")
             
             if 'max_depth_reached' in result:
-                lines.append(f"📊 **Max Depth:** {result['max_depth_reached']}")
+                lines.append(f"📊 Max Depth: {result['max_depth_reached']}")
             
             lines.append("")
             
@@ -255,9 +253,9 @@ class VisualEnhancer:
             lines.append(VisualEnhancer.format_header("Added to Queue", "⏳"))
             lines.append("")
             
-            lines.append(f"📍 **Your Position:** #{position}")
-            lines.append(f"👥 **Queue Size:** {total}")
-            lines.append(f"⏱️ **Estimated Wait:** ~{estimated_time}s")
+            lines.append(f"📍 Your Position: #{position}")
+            lines.append(f"👥 Queue Size: {total}")
+            lines.append(f"⏱️ Estimated Wait: ~{estimated_time}s")
             lines.append("")
             
             # Progress visualization
