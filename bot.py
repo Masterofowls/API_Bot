@@ -26,6 +26,7 @@ import config
 from aggregator import ResultAggregator
 from database import Database
 from utils import is_valid_url, normalize_url, setup_logging, truncate_text
+from log_server import start_log_server
 
 
 class APIBot:
@@ -1009,6 +1010,10 @@ class APIBot:
         
         # Start bot
         logger.info("Starting bot...")
+        
+        # Start log server in background
+        logger.info("Starting web log server on port 10000...")
+        asyncio.create_task(start_log_server())
         
         # Create event loop for Python 3.14+
         try:
