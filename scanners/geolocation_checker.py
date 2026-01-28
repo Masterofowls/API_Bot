@@ -23,13 +23,16 @@ class GeolocationChecker:
             
             # Get geolocation for each IP
             geolocations = []
-            for ip in ip_info.get('ipv4', [])[:2]:  # Limit to 2 IPs
-                geo = await self._get_geolocation(ip)
-                if geo:
-                    geolocations.append(geo)
+            ipv4_list = ip_info.get('ipv4', [])
+            for ip in ipv4_list[:2]:  # Limit to 2 IPs
+                if ip:  # Only process valid IPs
+                    geo = await self._get_geolocation(ip)
+                    if geo:
+                        geolocations.append(geo)
             
-            # Get ASN info
-            asn_info = await self._get_asn_info(ip_info.get('ipv4', [None])[0])
+            # Get ASN info (safe access to first IP)
+            first_ip = ipv4_list[0] if ipv4_list else None
+            asn_info = await self._get_asn_info(first_ip) if first_ip else {}
             
             # Safe access to geolocation data
             hosting_country = 'Unknown'
