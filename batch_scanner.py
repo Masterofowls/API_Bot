@@ -91,6 +91,10 @@ class DeepScanner:
         import httpx
         from bs4 import BeautifulSoup
         
+        # Normalize URL to ensure it has protocol
+        if not url.startswith(('http://', 'https://')):
+            url = 'https://' + url
+        
         visited = set()
         to_visit = [(url, 0)]  # (url, depth)
         results = []

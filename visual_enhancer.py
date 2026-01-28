@@ -10,6 +10,15 @@ from loguru import logger
 class VisualEnhancer:
     """Enhance bot messages with emojis, formatting, and animations"""
     
+    @staticmethod
+    def escape_markdown(text: str) -> str:
+        """Escape markdown special characters for Telegram"""
+        # Escape special markdown characters
+        special_chars = ['_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!']
+        for char in special_chars:
+            text = text.replace(char, f'\\{char}')
+        return text
+    
     # Emoji sets
     EMOJIS = {
         'loading': ['⏳', '⌛'],
@@ -128,7 +137,8 @@ class VisualEnhancer:
             
             # URL
             if 'url' in result:
-                lines.append(f"🔗 **URL:** {result['url']}")
+                safe_url = VisualEnhancer.escape_markdown(result['url'])
+                lines.append(f"🔗 **URL:** {safe_url}")
                 lines.append("")
             
             # Status
@@ -183,7 +193,8 @@ class VisualEnhancer:
             for i, result in enumerate(results[:10], 1):  # Show first 10
                 status = "✓" if result.get('status') == 'success' else "✗"
                 url = result.get('url', 'Unknown')
-                lines.append(f"{i}. {status} {url[:50]}...")
+                safe_url = VisualEnhancer.escape_markdown(url[:50])
+                lines.append(f"{i}. {status} {safe_url}...")
             
             if len(results) > 10:
                 lines.append(f"\n... and {len(results) - 10} more")
@@ -206,7 +217,8 @@ class VisualEnhancer:
             lines.append("")
             
             if 'base_url' in result:
-                lines.append(f"🌐 **Base URL:** {result['base_url']}")
+                safe_base_url = VisualEnhancer.escape_markdown(result['base_url'])
+                lines.append(f"🌐 **Base URL:** {safe_base_url}")
             
             if 'pages_scanned' in result:
                 lines.append(f"📄 **Pages Scanned:** {result['pages_scanned']}")
@@ -220,7 +232,8 @@ class VisualEnhancer:
             if 'visited_urls' in result:
                 lines.append(VisualEnhancer.format_section("Visited Pages", "🔗"))
                 for i, url in enumerate(result['visited_urls'][:8], 1):
-                    lines.append(f"{i}. {url[:60]}...")
+                    safe_url = VisualEnhancer.escape_markdown(url[:60])
+                    lines.append(f"{i}. {safe_url}...")
                 
                 if len(result['visited_urls']) > 8:
                     lines.append(f"\n... and {len(result['visited_urls']) - 8} more")
