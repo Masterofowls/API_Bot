@@ -17,9 +17,15 @@ TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 DATABASE_PATH = os.getenv('DATABASE_PATH', 'bot_data.db')
 
 # Scanning Configuration
-MAX_PARALLEL_SCANS = int(os.getenv('MAX_PARALLEL_SCANS', '5'))
-REQUEST_TIMEOUT = int(os.getenv('REQUEST_TIMEOUT', '30'))
-MAX_RETRIES = int(os.getenv('MAX_RETRIES', '3'))
+MAX_PARALLEL_SCANS = int(os.getenv('MAX_PARALLEL_SCANS', '10'))
+REQUEST_TIMEOUT = int(os.getenv('REQUEST_TIMEOUT', '15'))
+MAX_RETRIES = int(os.getenv('MAX_RETRIES', '2'))
+
+# Performance Optimization for Render
+ENABLE_CACHING = os.getenv('ENABLE_CACHING', 'true').lower() == 'true'
+CACHE_TTL = int(os.getenv('CACHE_TTL', '300'))  # 5 minutes
+CONNECTION_POOL_SIZE = int(os.getenv('CONNECTION_POOL_SIZE', '100'))
+KEEPALIVE_EXPIRY = int(os.getenv('KEEPALIVE_EXPIRY', '5'))
 
 # Security
 HAVEIBEENPWNED_API_KEY = os.getenv('HAVEIBEENPWNED_API_KEY', '')

@@ -141,13 +141,22 @@ class APIBot:
     async def post_init(self, application: Application):
         """Post initialization - setup database"""
         from datetime import datetime
+        from performance import warm_up, clear_old_cache
+        
         await self.db.initialize()
         self.is_running = True
         self.start_time = datetime.now()
         
+        # Warm up for Render performance
+        logger.info("Warming up services...")
+        await warm_up()
+        
         # Start log server
         logger.info("Starting web log server on port 10000...")
         asyncio.create_task(start_log_server())
+        
+        # Start cache cleanup task
+        asyncio.create_task(self._periodic_cache_cleanup())
         
         # Initialize bot-wide data if not exists
         if 'total_users' not in application.bot_data:
@@ -163,6 +172,17 @@ class APIBot:
         logger.info("Periodic status update task started")
         
         logger.info("Bot initialized successfully")
+    
+    async def _periodic_cache_cleanup(self):
+        """Background task to clean expired cache every 10 minutes"""
+        from performance import clear_old_cache
+        try:
+            while self.is_running:
+                await asyncio.sleep(600)  # 10 minutes
+                clear_old_cache()
+                logger.debug("Cache cleanup completed")
+        except asyncio.CancelledError:
+            pass
     
     async def post_shutdown(self, application: Application):
         """Post shutdown - update status to offline with delay"""
@@ -399,6 +419,12 @@ class APIBot:
             # Check active scans
             active_scan_count = len(self.active_scans)
             
+            # Get performance stats
+            from performance import get_performance_stats
+            perf_stats = get_performance_stats()
+            cache_entries = perf_stats['cache']['total_entries']
+            cache_mb = perf_stats['cache']['memory_mb']
+            
             status_text = (
                 f"🟢 *Bot Status: Active*\n\n"
                 f"⏱️ Uptime: `{uptime_str}`\n"
@@ -407,6 +433,9 @@ class APIBot:
                 f"*Your Activity:*\n"
                 f"📊 Total Scans: {total_scans}\n"
                 f"📚 Bookmarks: {bookmarks_count}\n\n"
+                f"*Performance:*\n"
+                f"💾 Cache: {cache_entries} entries ({cache_mb:.2f} MB)\n"
+                f"⚡ Fast mode: {'ON' if config.ENABLE_CACHING else 'OFF'}\n\n"
                 f"*Scanner Modules:*\n"
                 f"✅ 21 scanners active\n"
                 f"⚡ Parallel execution enabled\n"

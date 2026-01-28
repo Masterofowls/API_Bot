@@ -21,6 +21,8 @@ class LogServer:
         self.app.router.add_get('/', self.index)
         self.app.router.add_get('/logs', self.logs)
         self.app.router.add_get('/health', self.health)
+        self.app.router.add_get('/ping', self.ping)
+        self.app.router.add_get('/warmup', self.warmup)
         
     async def index(self, request):
         """Main page with real-time logs"""
@@ -271,9 +273,26 @@ class LogServer:
     
     async def health(self, request):
         """Health check endpoint for Render"""
+        from performance import get_performance_stats
+        stats = get_performance_stats()
+        
         return web.json_response({
             'status': 'healthy',
             'service': 'telegram-bot',
+            'timestamp': datetime.now().isoformat(),
+            'performance': stats
+        })
+    
+    async def ping(self, request):
+        """Quick ping endpoint for keep-alive"""
+        return web.Response(text='pong')
+    
+    async def warmup(self, request):
+        """Warm up endpoint to prevent cold starts"""
+        from performance import warm_up
+        success = await warm_up()
+        return web.json_response({
+            'warmed': success,
             'timestamp': datetime.now().isoformat()
         })
     

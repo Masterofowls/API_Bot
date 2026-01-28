@@ -6,6 +6,7 @@ from loguru import logger
 from tabulate import tabulate
 
 import config
+from performance import get_cached_result, set_cached_result, MemoryOptimizer
 from scanners import (
     AdvertisingChecker,
     APIChecker,
@@ -60,37 +61,48 @@ class ResultAggregator:
     async def scan_url(self, url: str) -> Dict[str, Any]:
         """
         Run all scanners in parallel and aggregate results
+        Uses caching to improve performance on Render
         
         Returns:
             dict: Complete scan results from all modules
         """
         logger.info(f"Starting parallel scan for: {url}")
         
-        # Run all checks in parallel
+        # Check cache if enabled
+        if config.ENABLE_CACHING:
+            cached = get_cached_result(url, 'full_scan')
+            if cached:
+                logger.info(f"Using cached results for: {url}")
+                return cached
+        
+        # Run all checks in parallel with timeout
         try:
-            results = await asyncio.gather(
-                self.availability_checker.check(url),
-                self.dns_checker.check(url),
-                self.protocol_checker.check(url),
-                self.paywall_checker.check(url),
-                self.security_checker.check(url),
-                self.hosting_checker.check(url),
-                self.api_checker.check(url),
-                self.advertising_checker.check(url),
-                self.bot_protection_checker.check(url),
-                self.mcp_checker.check(url),
-                self.performance_checker.check(url),
-                self.seo_checker.check(url),
-                self.tech_stack_checker.check(url),
-                self.privacy_checker.check(url),
-                self.auth_checker.check(url),
-                self.database_checker.check(url),
-                self.cors_checker.check(url),
-                self.mobile_checker.check(url),
-                self.payment_checker.check(url),
-                self.redirect_checker.check(url),
-                self.geolocation_checker.check(url),
-                return_exceptions=True
+            results = await asyncio.wait_for(
+                asyncio.gather(
+                    self.availability_checker.check(url),
+                    self.dns_checker.check(url),
+                    self.protocol_checker.check(url),
+                    self.paywall_checker.check(url),
+                    self.security_checker.check(url),
+                    self.hosting_checker.check(url),
+                    self.api_checker.check(url),
+                    self.advertising_checker.check(url),
+                    self.bot_protection_checker.check(url),
+                    self.mcp_checker.check(url),
+                    self.performance_checker.check(url),
+                    self.seo_checker.check(url),
+                    self.tech_stack_checker.check(url),
+                    self.privacy_checker.check(url),
+                    self.auth_checker.check(url),
+                    self.database_checker.check(url),
+                    self.cors_checker.check(url),
+                    self.mobile_checker.check(url),
+                    self.payment_checker.check(url),
+                    self.redirect_checker.check(url),
+                    self.geolocation_checker.check(url),
+                    return_exceptions=True
+                ),
+                timeout=45  # Global timeout for all scanners
             )
             
             # Unpack results
@@ -134,9 +146,24 @@ class ResultAggregator:
             # Add summary
             aggregated['summary'] = self._create_summary(aggregated)
             
+            # Optimize memory usage
+            aggregated = MemoryOptimizer.compress_result(aggregated)
+            
+            # Cache result if enabled
+            if config.ENABLE_CACHING:
+                set_cached_result(url, 'full_scan', aggregated)
+            
             logger.info(f"Scan completed for: {url}")
             return aggregated
             
+        except asyncio.TimeoutError:
+            logger.error(f"Scan timeout for: {url}")
+            return {
+                'url': url,
+                'timestamp': self._get_timestamp(),
+                'error': 'Scan timed out after 45 seconds',
+                'status': 'TIMEOUT'
+            }
         except Exception as e:
             logger.error(f"Error during scan: {e}")
             return {
