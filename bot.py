@@ -27,6 +27,9 @@ from aggregator import ResultAggregator
 from database import Database
 from utils import is_valid_url, normalize_url, setup_logging, truncate_text
 from log_server import start_log_server
+from batch_scanner import BatchScanner, DeepScanner, ScanQueue
+from export_handler import ExportHandler
+from visual_enhancer import VisualEnhancer
 
 
 class APIBot:
@@ -42,6 +45,12 @@ class APIBot:
         self.last_status_update = None  # Track last status update time
         self.update_task = None  # Background task for periodic status updates
         
+        # New features
+        self.batch_scanner = BatchScanner(self.aggregator, max_parallel=3)
+        self.deep_scanner = DeepScanner(self.aggregator, max_depth=2, max_pages=10)
+        self.scan_queue = ScanQueue(max_concurrent=2)
+        self.visual = VisualEnhancer()
+        
         # Setup logging
         setup_logging(config.LOG_LEVEL, config.LOG_FILE)
         
@@ -53,7 +62,8 @@ class APIBot:
         """Get persistent reply keyboard for main menu"""
         keyboard = [
             [KeyboardButton("📚 Bookmarks"), KeyboardButton("📊 Stats")],
-            [KeyboardButton("⚙️ Settings"), KeyboardButton("🔴 Status")],
+            [KeyboardButton("📦 Batch Scan"), KeyboardButton("🔬 Deep Scan")],
+            [KeyboardButton("📤 Export"), KeyboardButton("🔴 Status")],
             [KeyboardButton("❓ Help")]
         ]
         return ReplyKeyboardMarkup(
@@ -367,12 +377,21 @@ class APIBot:
         help_text = (
             "*Available Commands:*\n\n"
             "/start - Start the bot\n"
+            "/start - Start the bot\n"
             "/help - Show this help message\n"
             "/bookmarks - View your bookmarks\n"
             "/stats - View your statistics\n"
-            "/settings - Configure preferences\n"
             "/status - Check bot status\n"
+            "/batch - Scan multiple URLs at once\n"
+            "/deepscan - Deep scan with link crawling\n"
+            "/export - Export last scan results\n"
+            "/cancel - Cancel current mode\n"
             "/cleardata - Clear all your data\n\n"
+            "*New Features:*\n"
+            "📦 **Batch Scan** - Scan up to 10 URLs simultaneously\n"
+            "🔬 **Deep Scan** - Crawl and scan linked pages (up to 2 levels)\n"
+            "📤 **Export** - Export results in JSON, CSV, Markdown, HTML, or Text\n"
+            "✨ **Enhanced Visuals** - Beautiful progress bars and animations\n\n"
             "*Usage:*\n"
             "Simply send me any URL to scan!"
         )
@@ -456,8 +475,12 @@ class APIBot:
             await self.bookmarks_command(update, context)
         elif text == "📊 Stats":
             await self.stats_command(update, context)
-        elif text == "⚙️ Settings":
-            await self.settings_command(update, context)
+        elif text == "📦 Batch Scan":
+            await self.batch_scan_command(update, context)
+        elif text == "🔬 Deep Scan":
+            await self.deep_scan_command(update, context)
+        elif text == "📤 Export":
+            await self.export_command(update, context)
         elif text == "🔴 Status":
             await self.status_command(update, context)
         elif text == "❓ Help":
@@ -588,12 +611,60 @@ class APIBot:
     async def handle_url(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle URL messages with security validation"""
         user_id = update.effective_user.id
-        url = update.message.text.strip()
+        text = update.message.text.strip()
         
         # Check if it's a keyboard button (fallback if handler didn't catch it)
-        if url in ['📚 Bookmarks', '📊 Stats', '⚙️ Settings', '🔴 Status', '❓ Help']:
+        if text in ['📚 Bookmarks', '📊 Stats', '📦 Batch Scan', '🔬 Deep Scan', '📤 Export', '🔴 Status', '❓ Help']:
             await self.handle_keyboard_button(update, context)
             return
+        
+        # Check for batch mode
+        if context.user_data.get('expecting_batch_urls'):
+            urls = [line.strip() for line in text.split('\n') if line.strip()]
+            urls = [u for u in urls if is_valid_url(u)]
+            
+            if not urls:
+                await update.message.reply_text(
+                    f"{self.visual.EMOJIS['error']} No valid URLs found!\n\n"
+                    f"Please send URLs, one per line.",
+                    reply_markup=self._get_main_menu_keyboard()
+                )
+                return
+            
+            if len(urls) > 10:
+                await update.message.reply_text(
+                    f"{self.visual.EMOJIS['warning']} Too many URLs! Maximum is 10.\n\n"
+                    f"Please send fewer URLs.",
+                    reply_markup=self._get_main_menu_keyboard()
+                )
+                return
+            
+            # Clear batch mode
+            context.user_data.pop('expecting_batch_urls', None)
+            
+            # Process batch
+            await self.process_batch_scan(update, urls)
+            return
+        
+        # Check for deep scan mode
+        if context.user_data.get('expecting_deep_scan_url'):
+            if not is_valid_url(text):
+                await update.message.reply_text(
+                    f"{self.visual.EMOJIS['error']} Invalid URL!\n\n"
+                    f"Please send a valid URL.",
+                    reply_markup=self._get_main_menu_keyboard()
+                )
+                return
+            
+            # Clear deep scan mode
+            context.user_data.pop('expecting_deep_scan_url', None)
+            
+            # Process deep scan
+            await self.process_deep_scan(update, text)
+            return
+        
+        # Regular URL handling
+        url = text
         
         # SECURITY: Rate limiting check
         from security_utils import check_rate_limit, validate_url as secure_validate_url, sanitize_url
@@ -640,9 +711,18 @@ class APIBot:
         
         # Start scan
         self.active_scans[user_id] = True
+        
+        # Show animated scanning message
         status_message = await update.message.reply_text(
-            config.MESSAGES['scanning'],
+            f"{self.visual.EMOJIS['loading'][0]} **Initializing scan...**\n\n"
+            f"URL: {url[:50]}{'...' if len(url) > 50 else ''}",
+            parse_mode=ParseMode.MARKDOWN,
             reply_markup=self._get_main_menu_keyboard()
+        )
+        
+        # Start animation task
+        animation_task = asyncio.create_task(
+            self.visual.animate_scanning(status_message, url[:40])
         )
         
         try:
@@ -650,6 +730,13 @@ class APIBot:
             
             # Perform scan
             results = await self.aggregator.scan_url(url)
+            
+            # Cancel animation
+            animation_task.cancel()
+            try:
+                await animation_task
+            except asyncio.CancelledError:
+                pass
             
             # Save to user's scan history in context.user_data
             if 'scan_history' not in context.user_data:
@@ -660,6 +747,9 @@ class APIBot:
                 'results': results,
                 'timestamp': datetime.now().isoformat()
             })
+            
+            # Save last scan result for export
+            context.user_data['last_scan_result'] = results
             
             # Keep only last 100 scans to avoid memory issues
             if len(context.user_data['scan_history']) > 100:
@@ -673,13 +763,16 @@ class APIBot:
                     bookmark['last_scan'] = datetime.now().isoformat()
                     break
             
-            # Format results
+            # Format results with enhanced visuals
+            result_text = self.visual.format_scan_result(results)
+            
+            # Add detailed report section
             prefs = context.user_data.get('preferences', {'show_detailed': True})
             
             if prefs.get('show_detailed', True):
-                result_text = self.aggregator.format_detailed_report(results)
+                result_text += "\n\n" + self.aggregator.format_detailed_report(results)
             else:
-                result_text = self.aggregator.format_as_table(results)
+                result_text += "\n\n" + self.aggregator.format_as_table(results)
             
             # Delete status message
             await status_message.delete()
@@ -748,6 +841,11 @@ class APIBot:
                 
             elif data == 'refresh_bookmarks':
                 await self._refresh_bookmarks(query, user_id, context)
+            
+            elif data.startswith('export_'):
+                # Export results
+                export_format = data.split('_', 1)[1]
+                await self._export_results(query, user_id, export_format, context)
                 
             elif data == 'confirm_cleardata':
                 # Clear all user data
@@ -939,6 +1037,63 @@ class APIBot:
         )
         await query.answer("✅ Setting updated!")
     
+    async def _export_results(self, query, user_id, format, context):
+        """Export scan results"""
+        last_result = context.user_data.get('last_scan_result')
+        
+        if not last_result:
+            await query.message.edit_text(
+                f"{self.visual.EMOJIS['warning']} No scan results available!",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            return
+        
+        # Export in requested format
+        try:
+            if format == 'json':
+                content = ExportHandler.to_json(last_result)
+                filename = 'scan_result.json'
+            elif format == 'csv':
+                content = ExportHandler.to_csv(last_result)
+                filename = 'scan_result.csv'
+            elif format == 'markdown':
+                content = ExportHandler.to_markdown(last_result)
+                filename = 'scan_result.md'
+            elif format == 'html':
+                content = ExportHandler.to_html(last_result)
+                filename = 'scan_result.html'
+            elif format == 'text':
+                content = ExportHandler.to_text_report(last_result)
+                filename = 'scan_result.txt'
+            else:
+                await query.message.edit_text(
+                    f"{self.visual.EMOJIS['error']} Unknown format!",
+                    reply_markup=self._get_main_menu_keyboard()
+                )
+                return
+            
+            # Send as document
+            from io import BytesIO
+            
+            file_bytes = BytesIO(content.encode('utf-8'))
+            file_bytes.name = filename
+            
+            await query.message.reply_document(
+                document=file_bytes,
+                filename=filename,
+                caption=f"{self.visual.EMOJIS['success']} Exported as {format.upper()}",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            
+            await query.message.delete()
+            
+        except Exception as e:
+            logger.error(f"Export error: {e}")
+            await query.message.edit_text(
+                f"{self.visual.EMOJIS['error']} Export failed: {str(e)}",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+    
     async def _refresh_bookmarks(self, query, user_id: int, context: ContextTypes.DEFAULT_TYPE):
         """Refresh all bookmarks status"""
         from datetime import datetime
@@ -1001,6 +1156,180 @@ class APIBot:
         ]
         return InlineKeyboardMarkup(keyboard)
     
+    async def batch_scan_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handle batch scan command"""
+        # Set state for batch input
+        context.user_data['expecting_batch_urls'] = True
+        
+        message = (
+            f"{self.visual.EMOJIS['package']} **Batch Scan Mode**\n\n"
+            f"Send me multiple URLs to scan at once:\n\n"
+            f"{self.visual.EMOJIS['bullet']} One URL per line\n"
+            f"{self.visual.EMOJIS['bullet']} Up to 10 URLs at a time\n"
+            f"{self.visual.EMOJIS['bullet']} Example:\n\n"
+            f"`https://google.com\n"
+            f"https://github.com\n"
+            f"https://stackoverflow.com`\n\n"
+            f"{self.visual.EMOJIS['info']} Type /cancel to exit batch mode"
+        )
+        
+        await update.message.reply_text(
+            message,
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=self._get_main_menu_keyboard()
+        )
+    
+    async def deep_scan_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handle deep scan command"""
+        context.user_data['expecting_deep_scan_url'] = True
+        
+        message = (
+            f"{self.visual.EMOJIS['tools']} **Deep Scan Mode**\n\n"
+            f"Send me a URL to perform deep scan:\n\n"
+            f"{self.visual.EMOJIS['bullet']} Scans main page + linked pages\n"
+            f"{self.visual.EMOJIS['bullet']} Follows links up to 2 levels deep\n"
+            f"{self.visual.EMOJIS['bullet']} Maximum 10 pages per scan\n"
+            f"{self.visual.EMOJIS['bullet']} Same-domain links only\n\n"
+            f"{self.visual.EMOJIS['warning']} Deep scans take longer!\n\n"
+            f"{self.visual.EMOJIS['info']} Type /cancel to exit deep scan mode"
+        )
+        
+        await update.message.reply_text(
+            message,
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=self._get_main_menu_keyboard()
+        )
+    
+    async def export_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handle export command"""
+        # Get last scan result for this user
+        last_result = context.user_data.get('last_scan_result')
+        
+        if not last_result:
+            await update.message.reply_text(
+                f"{self.visual.EMOJIS['warning']} No scan results to export!\n\n"
+                f"Scan a URL first, then use this command.",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            return
+        
+        # Show export format options
+        keyboard = [
+            [
+                InlineKeyboardButton("📄 JSON", callback_data="export_json"),
+                InlineKeyboardButton("📊 CSV", callback_data="export_csv")
+            ],
+            [
+                InlineKeyboardButton("📝 Markdown", callback_data="export_markdown"),
+                InlineKeyboardButton("🌐 HTML", callback_data="export_html")
+            ],
+            [
+                InlineKeyboardButton("📃 Text Report", callback_data="export_text")
+            ]
+        ]
+        
+        await update.message.reply_text(
+            f"{self.visual.EMOJIS['doc']} **Export Scan Results**\n\n"
+            f"Choose format:",
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+    
+    async def cancel_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Cancel any active special mode"""
+        context.user_data.pop('expecting_batch_urls', None)
+        context.user_data.pop('expecting_deep_scan_url', None)
+        
+        await update.message.reply_text(
+            f"{self.visual.EMOJIS['check']} Mode cancelled. Back to normal operation.",
+            reply_markup=self._get_main_menu_keyboard()
+        )
+    
+    async def process_batch_scan(self, update: Update, urls: list):
+        """Process batch URL scan"""
+        import time
+        
+        # Show initial message
+        progress_msg = await update.message.reply_text(
+            f"{self.visual.EMOJIS['loading'][0]} **Starting Batch Scan**\n\n"
+            f"Processing {len(urls)} URLs...",
+            parse_mode=ParseMode.MARKDOWN
+        )
+        
+        # Progress callback
+        async def progress_callback(completed, total, url):
+            try:
+                progress_bar = self.visual.create_progress_bar(completed, total)
+                await progress_msg.edit_text(
+                    f"{self.visual.EMOJIS['scan']} **Batch Scanning**\n\n"
+                    f"{progress_bar}\n\n"
+                    f"Completed: {completed}/{total}\n"
+                    f"Current: {url[:50]}...",
+                    parse_mode=ParseMode.MARKDOWN
+                )
+            except Exception as e:
+                logger.debug(f"Progress update skipped: {e}")
+        
+        # Scan batch
+        start_time = time.time()
+        results = await self.batch_scanner.scan_batch(urls, progress_callback)
+        total_time = time.time() - start_time
+        
+        # Format result
+        result_message = self.visual.format_batch_result(results, total_time)
+        
+        await progress_msg.edit_text(
+            result_message,
+            parse_mode=ParseMode.MARKDOWN
+        )
+        
+        # Save results for export
+        update.effective_user['last_scan_result'] = {
+            'type': 'batch',
+            'results': results,
+            'total_time': total_time
+        }
+    
+    async def process_deep_scan(self, update: Update, url: str):
+        """Process deep scan"""
+        # Show initial message
+        progress_msg = await update.message.reply_text(
+            f"{self.visual.EMOJIS['loading'][0]} **Starting Deep Scan**\n\n"
+            f"Analyzing {url}...",
+            parse_mode=ParseMode.MARKDOWN
+        )
+        
+        # Progress callback
+        async def progress_callback(completed, total, current_url):
+            try:
+                progress_bar = self.visual.create_progress_bar(completed, total)
+                await progress_msg.edit_text(
+                    f"{self.visual.EMOJIS['tools']} **Deep Scanning**\n\n"
+                    f"{progress_bar}\n\n"
+                    f"Pages scanned: {completed}/{total}\n"
+                    f"Current: {current_url[:50]}...",
+                    parse_mode=ParseMode.MARKDOWN
+                )
+            except Exception as e:
+                logger.debug(f"Progress update skipped: {e}")
+        
+        # Perform deep scan
+        result = await self.deep_scanner.deep_scan(url, progress_callback)
+        
+        # Format result
+        result_message = self.visual.format_deep_scan_result(result)
+        
+        await progress_msg.edit_text(
+            result_message,
+            parse_mode=ParseMode.MARKDOWN
+        )
+        
+        # Save results for export
+        update.effective_user['last_scan_result'] = {
+            'type': 'deep_scan',
+            'result': result
+        }
+    
     def run(self):
         """Start the bot"""
         
@@ -1044,10 +1373,14 @@ class APIBot:
         application.add_handler(CommandHandler("stats", self.stats_command))
         application.add_handler(CommandHandler("settings", self.settings_command))
         application.add_handler(CommandHandler("cleardata", self.cleardata_command))
+        application.add_handler(CommandHandler("batch", self.batch_scan_command))
+        application.add_handler(CommandHandler("deepscan", self.deep_scan_command))
+        application.add_handler(CommandHandler("export", self.export_command))
+        application.add_handler(CommandHandler("cancel", self.cancel_command))
         
-        # Handle keyboard buttons
+        # Handle keyboard buttons (updated regex)
         application.add_handler(MessageHandler(
-            filters.Regex('^(📚 Bookmarks|📊 Stats|⚙️ Settings|🔴 Status|❓ Help)$'),
+            filters.Regex('^(📚 Bookmarks|📊 Stats|📦 Batch Scan|🔬 Deep Scan|📤 Export|🔴 Status|❓ Help)$'),
             self.handle_keyboard_button
         ))
         
