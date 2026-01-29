@@ -30,7 +30,6 @@ class LogServer:
         self.app.router.add_get('/ping', self.ping)
         self.app.router.add_get('/webapp', self.webapp)  # Telegram Web App
         self.app.router.add_get('/warmup', self.warmup)
-        self.app.router.add_get('/warmup', self.warmup)
         
     async def index(self, request):
         """Main page with real-time logs"""
