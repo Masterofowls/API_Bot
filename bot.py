@@ -62,9 +62,8 @@ class APIBot:
     
     def _get_main_menu_keyboard(self) -> ReplyKeyboardMarkup:
         """Get persistent reply keyboard for main menu"""
-        # Note: WebApp URL should be updated after deploying scanner.html
-        # Deploy to: GitHub Pages, Netlify, or Vercel
-        webapp_url = "https://masterofowls.github.io/API_Bot/scanner.html"  # Update this!
+        # Web App hosted on same Render instance
+        webapp_url = "https://api-bot-in6q.onrender.com/webapp"
         
         keyboard = [
             [KeyboardButton("🌐 Open Web Scanner", web_app=WebAppInfo(url=webapp_url))],

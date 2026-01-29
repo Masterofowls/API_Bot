@@ -28,6 +28,8 @@ class LogServer:
         self.app.router.add_get('/logs', self.logs)
         self.app.router.add_get('/health', self.health)
         self.app.router.add_get('/ping', self.ping)
+        self.app.router.add_get('/webapp', self.webapp)  # Telegram Web App
+        self.app.router.add_get('/warmup', self.warmup)
         self.app.router.add_get('/warmup', self.warmup)
         
     async def index(self, request):
@@ -329,6 +331,35 @@ class LogServer:
     async def ping(self, request):
         """Quick ping endpoint for keep-alive"""
         return web.Response(text='pong')
+    
+    async def webapp(self, request):
+        """Serve Telegram Web App"""
+        webapp_file = Path(__file__).parent / 'webapp' / 'scanner.html'
+        
+        if not webapp_file.exists():
+            return web.Response(
+                text=f"Web App not found at {webapp_file}",
+                status=404
+            )
+        
+        try:
+            with open(webapp_file, 'r', encoding='utf-8') as f:
+                html_content = f.read()
+            
+            return web.Response(
+                text=html_content,
+                content_type='text/html',
+                headers={
+                    'Cache-Control': 'no-cache',
+                    'X-Frame-Options': 'ALLOWALL',  # Allow Telegram to embed
+                }
+            )
+        except Exception as e:
+            logger.error(f"Failed to serve Web App: {e}")
+            return web.Response(
+                text=f"Error loading Web App: {e}",
+                status=500
+            )
     
     async def warmup(self, request):
         """Warm up endpoint to prevent cold starts"""
