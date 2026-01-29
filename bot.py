@@ -1362,8 +1362,7 @@ class APIBot:
         try:
             await progress_msg.edit_text(
                 result_message,
-                parse_mode=None,
-                reply_markup=self._get_main_menu_keyboard()
+                parse_mode=None
             )
         except Exception as e:
             logger.warning(f"Failed to edit batch result message: {e}")
@@ -1439,8 +1438,7 @@ class APIBot:
         try:
             await progress_msg.edit_text(
                 result_message,
-                parse_mode=None,
-                reply_markup=self._get_main_menu_keyboard()
+                parse_mode=None
             )
         except Exception as e:
             logger.warning(f"Failed to edit deep scan result message: {e}")

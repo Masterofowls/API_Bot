@@ -132,48 +132,71 @@ class DeepScanner:
             if depth < self.max_depth:
                 try:
                     logger.info(f"Extracting links from {current_url} (depth {depth}/{self.max_depth})")
-                    async with httpx.AsyncClient(
-                        timeout=10.0,
-                        follow_redirects=True,
-                        headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
-                    ) as client:
-                        response = await client.get(current_url)
-                        logger.info(f"Got response: {response.status_code}, content-type: {response.headers.get('content-type', 'unknown')}")
+                    
+                    # Try with different User-Agent strategies
+                    headers_options = [
+                        {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'},
+                        {'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'},
+                        {}  # No User-Agent
+                    ]
+                    
+                    response = None
+                    for headers in headers_options:
+                        try:
+                            async with httpx.AsyncClient(
+                                timeout=10.0,
+                                follow_redirects=True,
+                                headers=headers
+                            ) as client:
+                                response = await client.get(current_url)
+                                if response.status_code == 200:
+                                    break
+                        except Exception as e:
+                            logger.debug(f"Request failed with headers {headers}: {e}")
+                            continue
+                    
+                    if not response:
+                        logger.warning(f"All request attempts failed for {current_url}")
+                        continue
                         
-                        if response.status_code == 200 and 'text/html' in response.headers.get('content-type', ''):
-                            soup = BeautifulSoup(response.text, 'html.parser')
-                            all_links = soup.find_all('a', href=True)
-                            logger.info(f"Found {len(all_links)} total <a> tags on page")
+                    logger.info(f"Got response: {response.status_code}, content-type: {response.headers.get('content-type', 'unknown')}")
+                    
+                    if response.status_code == 200 and 'text/html' in response.headers.get('content-type', ''):
+                        soup = BeautifulSoup(response.text, 'html.parser')
+                        all_links = soup.find_all('a', href=True)
+                        logger.info(f"Found {len(all_links)} total <a> tags on page")
+                        
+                        # Extract all links
+                        links_found = 0
+                        for link in all_links:
+                            href = link['href']
                             
-                            # Extract all links
-                            links_found = 0
-                            for link in all_links:
-                                href = link['href']
-                                
-                                # Skip non-http(s) links
-                                if href.startswith(('#', 'javascript:', 'mailto:', 'tel:')):
-                                    continue
-                                
-                                # Convert to absolute URL
-                                absolute_url = urljoin(current_url, href)
-                                parsed = urlparse(absolute_url)
-                                
-                                # Only crawl same domain, http/https only
-                                if (parsed.scheme in ['http', 'https'] and 
-                                    parsed.netloc == base_domain and 
-                                    absolute_url not in visited and
-                                    absolute_url not in [u for u, d in to_visit]):
-                                    to_visit.append((absolute_url, depth + 1))
-                                    links_found += 1
-                                    logger.debug(f"Added link: {absolute_url}")
-                                    
-                                    # Stop if we have enough links queued
-                                    if len(to_visit) >= self.max_pages:
-                                        break
+                            # Skip non-http(s) links
+                            if href.startswith(('#', 'javascript:', 'mailto:', 'tel:')):
+                                continue
                             
-                            logger.info(f"Found {links_found} same-domain links on {current_url}, queue now has {len(to_visit)} URLs")
-                        else:
-                            logger.warning(f"Cannot extract links: status={response.status_code}, content-type={response.headers.get('content-type')}")
+                            # Convert to absolute URL
+                            absolute_url = urljoin(current_url, href)
+                            parsed = urlparse(absolute_url)
+                            
+                            # Only crawl same domain, http/https only
+                            if (parsed.scheme in ['http', 'https'] and 
+                                parsed.netloc == base_domain and 
+                                absolute_url not in visited and
+                                absolute_url not in [u for u, d in to_visit]):
+                                to_visit.append((absolute_url, depth + 1))
+                                links_found += 1
+                                logger.debug(f"Added link: {absolute_url}")
+                                
+                                # Stop if we have enough links queued
+                                if len(to_visit) >= self.max_pages:
+                                    break
+                        
+                        logger.info(f"Found {links_found} same-domain links on {current_url}, queue now has {len(to_visit)} URLs")
+                    elif response.status_code == 403:
+                        logger.warning(f"403 Forbidden - Site blocking bot. Skipping link extraction for {current_url}")
+                    else:
+                        logger.warning(f"Cannot extract links: status={response.status_code}, content-type={response.headers.get('content-type')}")
                                     
                 except Exception as e:
                     logger.warning(f"Error extracting links from {current_url}: {e}")
