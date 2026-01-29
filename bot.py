@@ -9,6 +9,7 @@ from telegram import (
     KeyboardButton,
     ReplyKeyboardMarkup,
     Update,
+    WebAppInfo,
 )
 from telegram.constants import ParseMode
 from telegram.ext import (
@@ -61,7 +62,12 @@ class APIBot:
     
     def _get_main_menu_keyboard(self) -> ReplyKeyboardMarkup:
         """Get persistent reply keyboard for main menu"""
+        # Note: WebApp URL should be updated after deploying scanner.html
+        # Deploy to: GitHub Pages, Netlify, or Vercel
+        webapp_url = "https://masterofowls.github.io/API_Bot/scanner.html"  # Update this!
+        
         keyboard = [
+            [KeyboardButton("🌐 Open Web Scanner", web_app=WebAppInfo(url=webapp_url))],
             [KeyboardButton("📚 Bookmarks"), KeyboardButton("📊 Stats")],
             [KeyboardButton("📦 Batch Scan"), KeyboardButton("🔬 Deep Scan")],
             [KeyboardButton("📤 Export"), KeyboardButton("🔴 Status")],
@@ -1302,6 +1308,101 @@ class APIBot:
             reply_markup=self._get_main_menu_keyboard()
         )
     
+    async def handle_webapp_data(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handle data from WebApp"""
+        import json
+        
+        try:
+            # Parse WebApp data
+            data = json.loads(update.effective_message.web_app_data.data)
+            mode = data.get('mode')
+            urls = data.get('urls', [])
+            
+            if not urls:
+                await update.message.reply_text(
+                    f"{self.visual.EMOJIS['error']} No URLs provided!",
+                    reply_markup=self._get_main_menu_keyboard()
+                )
+                return
+            
+            # Acknowledge receipt
+            await update.message.reply_text(
+                f"{self.visual.EMOJIS['check']} Received from Web App!\n\n"
+                f"Mode: {mode}\n"
+                f"URLs: {len(urls)}\n\n"
+                f"Processing...",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            
+            # Process based on mode
+            if mode == 'single':
+                # Regular scan
+                url = urls[0]
+                user_id = update.effective_user.id
+                
+                # Check if already scanning
+                if user_id in self.active_scans:
+                    await update.message.reply_text(
+                        "⏳ Please wait for the current scan to complete.",
+                        reply_markup=self._get_main_menu_keyboard()
+                    )
+                    return
+                
+                self.active_scans[user_id] = True
+                
+                status_message = await update.message.reply_text(
+                    f"{self.visual.EMOJIS['loading'][0]} Scanning...\n\n"
+                    f"URL: {url[:50]}{'...' if len(url) > 50 else ''}"
+                )
+                
+                try:
+                    results = await asyncio.wait_for(
+                        self.aggregator.scan_url(normalize_url(url)),
+                        timeout=60.0
+                    )
+                    
+                    # Save result
+                    if 'scan_history' not in context.user_data:
+                        context.user_data['scan_history'] = []
+                    
+                    from datetime import datetime
+                    context.user_data['scan_history'].append({
+                        'url': url,
+                        'results': results,
+                        'timestamp': datetime.now().isoformat()
+                    })
+                    context.user_data['last_scan_result'] = results
+                    
+                    # Format and send results
+                    result_text = self.visual.format_scan_result(results)
+                    await status_message.delete()
+                    await update.message.reply_text(
+                        result_text,
+                        parse_mode=None,
+                        reply_markup=self._get_main_menu_keyboard()
+                    )
+                    
+                except asyncio.TimeoutError:
+                    await status_message.edit_text(
+                        f"{self.visual.EMOJIS['cross']} Scan timeout!",
+                        reply_markup=self._get_main_menu_keyboard()
+                    )
+                finally:
+                    self.active_scans.pop(user_id, None)
+                    
+            elif mode == 'batch':
+                await self.process_batch_scan(update, urls)
+                
+            elif mode == 'deep':
+                await self.process_deep_scan(update, urls[0], context)
+                
+        except Exception as e:
+            logger.error(f"WebApp data error: {e}")
+            await update.message.reply_text(
+                f"{self.visual.EMOJIS['error']} Error processing WebApp data: {str(e)}",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+    
     async def process_batch_scan(self, update: Update, urls: list):
         """Process batch URL scan"""
         import time
@@ -1517,6 +1618,12 @@ class APIBot:
         
         # Handle callbacks
         application.add_handler(CallbackQueryHandler(self.handle_callback))
+        
+        # Handle WebApp data
+        application.add_handler(MessageHandler(
+            filters.StatusUpdate.WEB_APP_DATA,
+            self.handle_webapp_data
+        ))
         
         # Start bot
         logger.info("Starting bot...")
