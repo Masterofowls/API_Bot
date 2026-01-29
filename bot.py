@@ -740,6 +740,7 @@ class APIBot:
             
             # Check for cancel before scanning
             if self.cancel_flags.get(user_id):
+                self.cancel_flags.pop(user_id, None)  # Clear flag
                 animation_task.cancel()
                 try:
                     await animation_task
@@ -749,10 +750,28 @@ class APIBot:
                     f"{self.visual.EMOJIS['cross']} Scan cancelled by user.",
                     reply_markup=self._get_main_menu_keyboard()
                 )
+                self.active_scans.pop(user_id, None)
                 return
             
-            # Perform scan
-            results = await self.aggregator.scan_url(url)
+            # Perform scan with timeout (60 seconds max)
+            try:
+                results = await asyncio.wait_for(
+                    self.aggregator.scan_url(url),
+                    timeout=60.0
+                )
+            except asyncio.TimeoutError:
+                animation_task.cancel()
+                try:
+                    await animation_task
+                except asyncio.CancelledError:
+                    pass
+                await status_message.edit_text(
+                    f"{self.visual.EMOJIS['cross']} Scan timeout! The URL took too long to respond.\n\n"
+                    f"Try again later.",
+                    reply_markup=self._get_main_menu_keyboard()
+                )
+                self.active_scans.pop(user_id, None)
+                return
             
             # Cancel animation
             animation_task.cancel()
@@ -1306,11 +1325,25 @@ class APIBot:
             except Exception as e:
                 logger.debug(f"Progress update skipped: {e}")
         
-        # Scan batch with cancel support
+        # Scan batch with cancel support and timeout (3 minutes for batch)
         start_time = time.time()
         user_id = update.effective_user.id
         cancel_check = lambda: self.cancel_flags.get(user_id, False)
-        results = await self.batch_scanner.scan_batch(urls, progress_callback, cancel_check)
+        
+        try:
+            results = await asyncio.wait_for(
+                self.batch_scanner.scan_batch(urls, progress_callback, cancel_check),
+                timeout=180.0
+            )
+        except asyncio.TimeoutError:
+            await progress_msg.edit_text(
+                f"{self.visual.EMOJIS['cross']} Batch scan timeout! Scan took too long.\n\n"
+                f"Try scanning fewer URLs.",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            self.cancel_flags.pop(user_id, None)
+            return
+            
         total_time = time.time() - start_time
         
         # Check if cancelled
@@ -1364,8 +1397,20 @@ class APIBot:
         user_id = update.effective_user.id
         cancel_check = lambda: self.cancel_flags.get(user_id, False)
         
-        # Perform deep scan with cancel support
-        result = await self.deep_scanner.deep_scan(url, progress_callback, cancel_check)
+        # Perform deep scan with cancel support and timeout (2 minutes max)
+        try:
+            result = await asyncio.wait_for(
+                self.deep_scanner.deep_scan(url, progress_callback, cancel_check),
+                timeout=120.0
+            )
+        except asyncio.TimeoutError:
+            await progress_msg.edit_text(
+                f"{self.visual.EMOJIS['cross']} Deep scan timeout! Scan took too long.\n\n"
+                f"Try scanning fewer pages.",
+                reply_markup=self._get_main_menu_keyboard()
+            )
+            self.cancel_flags.pop(user_id, None)
+            return
         
         # Check if cancelled
         if self.cancel_flags.get(user_id):
