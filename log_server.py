@@ -17,6 +17,9 @@ class LogServer:
         import os
         self.port = int(os.getenv('PORT', port or 10000))
         self.app = web.Application()
+        self.ping_count = 0  # Track keep-alive pings
+        self.last_ping = None  # Track last ping time
+        self.start_time = datetime.now()  # Track server start time
         self.setup_routes()
         
     def setup_routes(self):
@@ -277,14 +280,51 @@ class LogServer:
     async def health(self, request):
         """Health check endpoint for Render"""
         from performance import get_performance_stats
+        
+        # Track ping
+        self.ping_count += 1
+        self.last_ping = datetime.now()
+        
+        # Calculate uptime
+        uptime_seconds = (datetime.now() - self.start_time).total_seconds()
+        uptime_formatted = self._format_uptime(uptime_seconds)
+        
+        # Get performance stats
         stats = get_performance_stats()
+        
+        # Log keep-alive ping (every 10th ping to reduce noise)
+        if self.ping_count % 10 == 0:
+            logger.info(f"🏓 Keep-alive ping #{self.ping_count} | Uptime: {uptime_formatted}")
         
         return web.json_response({
             'status': 'healthy',
             'service': 'telegram-bot',
             'timestamp': datetime.now().isoformat(),
+            'uptime': uptime_seconds,
+            'uptime_formatted': uptime_formatted,
+            'ping_count': self.ping_count,
+            'last_ping': self.last_ping.isoformat() if self.last_ping else None,
             'performance': stats
         })
+    
+    def _format_uptime(self, seconds):
+        """Format uptime in human-readable format"""
+        days = int(seconds // 86400)
+        hours = int((seconds % 86400) // 3600)
+        minutes = int((seconds % 3600) // 60)
+        secs = int(seconds % 60)
+        
+        parts = []
+        if days > 0:
+            parts.append(f"{days}d")
+        if hours > 0:
+            parts.append(f"{hours}h")
+        if minutes > 0:
+            parts.append(f"{minutes}m")
+        if secs > 0 or not parts:
+            parts.append(f"{secs}s")
+        
+        return " ".join(parts)
     
     async def ping(self, request):
         """Quick ping endpoint for keep-alive"""

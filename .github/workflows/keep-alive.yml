@@ -1,0 +1,30 @@
+name: Keep Bot Alive on Render
+
+on:
+  schedule:
+    # Run every 5 minutes (Render free tier sleeps after 15 min inactivity)
+    - cron: "*/5 * * * *"
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  ping-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render Service
+        run: |
+          echo "🏓 Pinging bot to prevent Render sleep..."
+
+          # Ping main endpoint
+          response=$(curl -s -o /dev/null -w "%{http_code}" https://api-bot-in6q.onrender.com/health)
+          echo "Health endpoint response: $response"
+
+          if [ "$response" = "200" ]; then
+            echo "✅ Bot is alive!"
+          else
+            echo "⚠️ Unexpected response: $response"
+          fi
+
+          # Also ping root endpoint
+          curl -s -o /dev/null -w "Root endpoint: %{http_code}\n" https://api-bot-in6q.onrender.com/
+
+          echo "✓ Keep-alive ping completed at $(date)"
