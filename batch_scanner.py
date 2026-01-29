@@ -131,19 +131,23 @@ class DeepScanner:
             # Extract links if not at max depth
             if depth < self.max_depth:
                 try:
+                    logger.info(f"Extracting links from {current_url} (depth {depth}/{self.max_depth})")
                     async with httpx.AsyncClient(
                         timeout=10.0,
                         follow_redirects=True,
                         headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
                     ) as client:
                         response = await client.get(current_url)
+                        logger.info(f"Got response: {response.status_code}, content-type: {response.headers.get('content-type', 'unknown')}")
                         
                         if response.status_code == 200 and 'text/html' in response.headers.get('content-type', ''):
                             soup = BeautifulSoup(response.text, 'html.parser')
+                            all_links = soup.find_all('a', href=True)
+                            logger.info(f"Found {len(all_links)} total <a> tags on page")
                             
                             # Extract all links
                             links_found = 0
-                            for link in soup.find_all('a', href=True):
+                            for link in all_links:
                                 href = link['href']
                                 
                                 # Skip non-http(s) links
@@ -161,12 +165,15 @@ class DeepScanner:
                                     absolute_url not in [u for u, d in to_visit]):
                                     to_visit.append((absolute_url, depth + 1))
                                     links_found += 1
+                                    logger.debug(f"Added link: {absolute_url}")
                                     
                                     # Stop if we have enough links queued
                                     if len(to_visit) >= self.max_pages:
                                         break
                             
-                            logger.info(f"Found {links_found} links on {current_url} at depth {depth}")
+                            logger.info(f"Found {links_found} same-domain links on {current_url}, queue now has {len(to_visit)} URLs")
+                        else:
+                            logger.warning(f"Cannot extract links: status={response.status_code}, content-type={response.headers.get('content-type')}")
                                     
                 except Exception as e:
                     logger.warning(f"Error extracting links from {current_url}: {e}")

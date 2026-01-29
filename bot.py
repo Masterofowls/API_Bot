@@ -1358,10 +1358,21 @@ class APIBot:
         # Format result
         result_message = self.visual.format_batch_result(results, total_time)
         
-        await progress_msg.edit_text(
-            result_message,
-            reply_markup=self._get_main_menu_keyboard()
-        )
+        # Try to edit, fallback to new message if edit fails
+        try:
+            await progress_msg.edit_text(
+                result_message,
+                parse_mode=None,
+                reply_markup=self._get_main_menu_keyboard()
+            )
+        except Exception as e:
+            logger.warning(f"Failed to edit batch result message: {e}")
+            await progress_msg.delete()
+            await update.message.reply_text(
+                result_message,
+                parse_mode=None,
+                reply_markup=self._get_main_menu_keyboard()
+            )
         
         # Save results for export
         context.user_data['last_scan_result'] = {
@@ -1424,10 +1435,21 @@ class APIBot:
         # Format result
         result_message = self.visual.format_deep_scan_result(result)
         
-        await progress_msg.edit_text(
-            result_message,
-            reply_markup=self._get_main_menu_keyboard()
-        )
+        # Try to edit, fallback to new message if edit fails
+        try:
+            await progress_msg.edit_text(
+                result_message,
+                parse_mode=None,
+                reply_markup=self._get_main_menu_keyboard()
+            )
+        except Exception as e:
+            logger.warning(f"Failed to edit deep scan result message: {e}")
+            await progress_msg.delete()
+            await update.message.reply_text(
+                result_message,
+                parse_mode=None,
+                reply_markup=self._get_main_menu_keyboard()
+            )
         
         # Save results for export
         context.user_data['last_scan_result'] = {
