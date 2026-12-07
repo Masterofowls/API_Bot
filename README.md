@@ -100,3 +100,24 @@ A comprehensive Telegram bot for testing web API and resource availability with 
 - **100-scan History** - Automatic old scan cleanup
 - **Persistent Across Restarts** - PicklePersistence integration
 
+## Development checks
+
+Run tests and measure line coverage (85% minimum):
+
+```powershell
+python -m pytest --cov=. --cov-report=term-missing
+```
+
+For a faster test run without the coverage report:
+
+```powershell
+python -m pytest
+```
+
+Check formatting and lint for the bot, validation helpers, UI helpers, and tests:
+
+```powershell
+python -m ruff format --check bot.py security_utils.py bot_ui.py tests
+python -m ruff check bot.py security_utils.py bot_ui.py tests
+```
+
